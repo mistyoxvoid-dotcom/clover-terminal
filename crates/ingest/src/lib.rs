@@ -53,7 +53,7 @@ pub struct Config {
     /// The exchange's own names for markets it names otherwise than
     /// `source::native_name` guesses, by tradoor's (`okx-perp:XAUTUSDT`).
     pub native: HashMap<String, String>,
-    /// tradoor's market list (`/api/catalog`), where each exchange's own name
+    /// Clover Terminal's market list (`/api/catalog`), where each exchange's own name
     /// for a market is read: Deribit's `BTC-PERPETUAL`, Lighter's market number.
     pub catalog: Option<String>,
     pub use_archives: bool,

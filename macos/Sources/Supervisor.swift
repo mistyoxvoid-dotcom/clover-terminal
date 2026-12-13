@@ -60,7 +60,7 @@ final class Supervisor {
                 try self.prepare()
                 status("Starting the database…")
                 try self.startDatabase(status: status)
-                status("Starting tradoor…")
+                status("Starting Clover Terminal…")
                 try self.startServer()
                 try self.waitForHealth()
                 self.startRecorder()
@@ -111,7 +111,7 @@ final class Supervisor {
         logHandle?.seekToEndOfFile()
 
         guard fm.fileExists(atPath: serverExe.path) else {
-            throw Failure.message("tradoor-server is missing from the app. Build the app again with macos/build.sh.")
+            throw Failure.message("The server is missing from the app. Build the app again with macos/build.sh.")
         }
         guard let pgBinURL = Supervisor.postgresBin(resources: resources) else {
             throw Failure.message(
@@ -122,7 +122,7 @@ final class Supervisor {
         pgBin = pgBinURL
         serverPort = Supervisor.freePort(preferring: 8080) ?? 8080
         pgPort = Supervisor.freePort(preferring: 5438) ?? Supervisor.freePort(preferring: 5433) ?? 5432
-        log("tradoor: server port \(serverPort), database port \(pgPort), \(webDir.path)")
+        log("server port \(serverPort), database port \(pgPort), \(webDir.path)")
     }
 
     private func startDatabase(status: (String) -> Void) throws {
@@ -182,7 +182,7 @@ final class Supervisor {
             let createdb = pgBin.appendingPathComponent("createdb")
             let (code, created) = exec(createdb, ["-h", "127.0.0.1", "-p", String(pgPort), "-U", "tradoor", "tradoor"])
             guard code == 0 else {
-                throw Failure.message("Could not create the tradoor database.\n\n\(created.suffix(800))")
+                throw Failure.message("Could not create the database.\n\n\(created.suffix(800))")
             }
         }
     }
@@ -218,11 +218,11 @@ final class Supervisor {
                 return
             }
             if let server, !server.isRunning {
-                throw Failure.message("tradoor-server stopped while starting.\n\n\(tail())")
+                throw Failure.message("The server stopped while starting.\n\n\(tail())")
             }
             Thread.sleep(forTimeInterval: 0.5)
         }
-        throw Failure.message("tradoor-server did not answer on port \(serverPort).\n\n\(tail())")
+        throw Failure.message("The server did not answer on port \(serverPort).\n\n\(tail())")
     }
 
     private func startRecorder() {

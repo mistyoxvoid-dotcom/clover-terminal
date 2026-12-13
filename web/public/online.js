@@ -1,12 +1,13 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 // The owner's status page: reads /api/admin/status with the admin key every
 // fifteen seconds while shown. The key stays in this tab (sessionStorage) and
 // goes only in the Authorization header. Everything is written as text.
-// Two locks: the server first wants this browser's tradoor session to be the
+// Two locks: the server first wants this browser's clover session to be the
 // admin account's (signed in with Telegram), and only then the key. The key's
 // form is not even shown to another account.
 'use strict';
 (() => {
-  const STORE = 'tradoor-admin-key';
+  const STORE = 'clover-admin-key';
   const EVERY_MS = 15_000;
   const $ = (id) => document.getElementById(id);
   /** Its text, and its colour: ok, bad, warn or none. */
@@ -25,10 +26,10 @@
   };
   let key = stored();
   let timer = 0;
-  /** This browser's tradoor session, as the app sends it: from the httpOnly cookie, or a token from before. */
+  /** This browser's clover session, as the app sends it: from the httpOnly cookie, or a token from before. */
   const session = () => {
     try {
-      const s = localStorage.getItem('tradoor:session') ?? '';
+      const s = localStorage.getItem('clover:session') ?? '';
       return /^[0-9a-f]{64}$/.test(s) ? s : /^[0-9a-f]{16}$/.test(s) ? 'cookie' : '';
     } catch {
       return '';
@@ -481,7 +482,7 @@
   $('ra-refresh').addEventListener('click', () => void alerts());
   $('ra-find').addEventListener('input', findRules);
 
-  // ---- tradoor messenger: the newest messages, each taken down, or all its sender's with a mute.
+  // ---- clover messenger: the newest messages, each taken down, or all its sender's with a mute.
   let messagesRead = 0;
   async function messages() {
     messagesRead = Date.now();

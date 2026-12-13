@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The order ticket for the panel's market, on the account chosen in its
  * toolbar — any of this browser's accounts, on Hyperliquid or Lighter, testnet
@@ -216,7 +217,7 @@ function Ticket(props: { panel: TradePanelState; account: AccountRef; market: st
     const c = coin();
     if (!c) return;
     const m = await venueMarket(a(), c);
-    if (!m) return toast({ tone: 'warn', title: 'No DOM for it', body: tlf('tradoor has no {0} {1} market to draw', VENUE_NAME[a().venue], c) });
+    if (!m) return toast({ tone: 'warn', title: 'No DOM for it', body: tlf('clover has no {0} {1} market to draw', VENUE_NAME[a().venue], c) });
     const held = domOf(a().id);
     if (held) {
       setPanelMarket(held.id, m);

@@ -1,11 +1,12 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * A perpetual's funding history, for a backtest to pay as a position is held:
  * when each settlement was and its rate, positive where longs pay. Read from
  * the exchange that runs the market, which keeps it: Binance, Bybit and
  * Hyperliquid for as far back as a chart goes, OKX for its last three months,
- * Bitget a page at a time, BloFin as OKX, BingX through the tradoor server, which it answers where it
+ * Bitget a page at a time, BloFin as OKX, BingX through the clover server, which it answers where it
  * answers no page. Another exchange's is not read, and the report says so.
- * Read by the page, for the strategy tester; through the tradoor server where
+ * Read by the page, for the strategy tester; through the clover server where
  * the network blocks the exchange, as the chart's candles are.
  */
 import { parseMarket } from './markets';
@@ -20,7 +21,7 @@ import * as bitget from '../venues/bitget/funding';
 import * as bitunix from '../venues/bitunix/funding';
 import * as bingx from '../venues/bingx/funding';
 
-/** The exchange's answer, or the tradoor server's relay of it where the network will not reach the exchange. */
+/** The exchange's answer, or the clover server's relay of it where the network will not reach the exchange. */
 async function getJson(url: string, direct = true): Promise<unknown> {
   const relayed = () => fetch(`/api/relay/rest?url=${encodeURIComponent(url)}`);
   let res: Response;

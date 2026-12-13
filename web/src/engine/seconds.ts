@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * A chart's seconds, built from the market's trades as they stream. No exchange
  * keeps one-second bars for long — Binance spot alone serves them back, and its
@@ -27,7 +28,7 @@ let worker: Worker | null = null;
 
 function send(m: SecondsIn): void {
   if (!worker) {
-    worker = new Worker(new URL('./seconds-worker.ts', import.meta.url), { type: 'module', name: 'tradoor-seconds' });
+    worker = new Worker(new URL('./seconds-worker.ts', import.meta.url), { type: 'module', name: 'clover-seconds' });
     worker.onmessage = (e: MessageEvent<SecondsOut>) => registry.get(e.data.market)?.hear(e.data);
   }
   worker.postMessage(m);

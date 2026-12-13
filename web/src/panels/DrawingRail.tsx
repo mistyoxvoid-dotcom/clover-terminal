@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The drawing tools down a chart's left edge: one button for each group of
  * tools, showing the one last used, with the whole group a click on its corner
@@ -340,7 +341,7 @@ function RailGroup(props: { rail: object; group: { name: string; kinds: string[]
       <button
         classList={{ on: props.group.kinds.includes(armedTool()) }}
         disabled={props.offline() !== null}
-        data-tip={props.offline() ? tlf('{0} — unavailable: drawings are saved on the tradoor server ({1})', toolName(kind()), props.offline()) : toolTip(tool())}
+        data-tip={props.offline() ? tlf('{0} — unavailable: drawings are saved on the clover server ({1})', toolName(kind()), props.offline()) : toolTip(tool())}
         onClick={() => setArmedTool(armedTool() === kind() ? '' : kind())}
       >
         <Icon name={tool().icon} />

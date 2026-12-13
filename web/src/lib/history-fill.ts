@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The page's side of the history fill (engine/fill-worker): started a little
  * after a chart is first shown, told which market the chart in hand shows,
@@ -49,7 +50,7 @@ export function fillInterval(market: string, timeframe: string): string | null {
 }
 
 function start(): void {
-  worker = new Worker(new URL('../engine/fill-worker.ts', import.meta.url), { type: 'module', name: 'tradoor-history' });
+  worker = new Worker(new URL('../engine/fill-worker.ts', import.meta.url), { type: 'module', name: 'clover-history' });
   worker.onmessage = (e: MessageEvent<FillStatus>) => hear?.(noteOf(e.data));
   const visible = () => post({ t: 'visible', on: document.visibilityState === 'visible' });
   document.addEventListener('visibilitychange', visible);

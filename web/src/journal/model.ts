@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The trading journal's trades and what they add up to — the figures of
  * rsalianto's journal (components/apps/trading-journal/types.ts), over trades
@@ -101,12 +102,12 @@ async function trades(): Promise<Trade[]> {
   const headers = authHeaders();
   if (held) headers['if-none-match'] = held.tag;
   const res = await read('/api/journal', headers).catch(() => {
-    throw new ApiError(0, 'the tradoor server is not reachable');
+    throw new ApiError(0, 'the clover server is not reachable');
   });
   if (res.status === 304 && held) return held.trades;
   const body = (await res.json().catch(() => null)) as { trades?: Trade[]; error?: unknown } | null;
   if (isSignedOut(res.status, body)) startOver(SIGNED_OUT);
-  if (!res.ok || !body?.trades) throw new ApiError(res.status, typeof body?.error === 'string' ? body.error : res.status >= 500 ? 'the tradoor server is not reachable' : `request failed (${res.status})`);
+  if (!res.ok || !body?.trades) throw new ApiError(res.status, typeof body?.error === 'string' ? body.error : res.status >= 500 ? 'the clover server is not reachable' : `request failed (${res.status})`);
   const tag = res.headers.get('etag');
   held = tag ? { tag, trades: body.trades } : null;
   return body.trades;

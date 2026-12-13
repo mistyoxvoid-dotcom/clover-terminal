@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Candle history kept in this browser, for the markets the server keeps no
  * files of: closed months of one market at one length, each a TDC1 partition
@@ -56,7 +57,7 @@ let opened: Promise<IDBDatabase | null> | null = null;
 function open(): Promise<IDBDatabase | null> {
   opened ??= new Promise((resolve) => {
     if (typeof indexedDB === 'undefined') return resolve(null);
-    const req = indexedDB.open('tradoor-candles', 1);
+    const req = indexedDB.open('clover-candles', 1);
     req.onupgradeneeded = () => {
       const db = req.result;
       db.createObjectStore('held', { keyPath: 'key' });

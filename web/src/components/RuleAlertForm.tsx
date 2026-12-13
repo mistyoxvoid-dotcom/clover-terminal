@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The alert form's Indicator mode: a rule over the built-in indicators, one to
  * four rows, each a line of the chart's studies, of the usual indicators the
@@ -188,7 +189,7 @@ export function RuleAlertForm(props: {
               <For each={ready().filter((p) => p.mine)}>{(p) => <option value={p.label}>{tl(p.label)}</option>}</For>
             </optgroup>
           </Show>
-          <optgroup label={tl('From tradoor')}>
+          <optgroup label={tl('From clover')}>
             <For each={ready().filter((p) => !p.mine)}>{(p) => <option value={p.label}>{tl(p.label)}</option>}</For>
           </optgroup>
         </select>

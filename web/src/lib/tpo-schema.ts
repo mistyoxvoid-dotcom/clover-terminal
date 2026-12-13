@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The TPO settings dialog's layout: its tabs, field names and hints.
  * Loaded with the dialog; the defaults themselves live in tpo-settings, which
@@ -125,7 +126,7 @@ export const TPO_SECTIONS: readonly TpoSection[] = [
           { value: 'total', label: 'Total Volume' },
           { value: 'delta', label: 'Delta' },
         ],
-        'Bought and sold need the market’s trades, which tradoor records for a few markets; elsewhere it is total volume',
+        'Bought and sold need the market’s trades, which clover records for a few markets; elsewhere it is total volume',
       ),
       color('vpColor', 'Total Volume color'),
       choice('vpOrigin', 'Origin', [

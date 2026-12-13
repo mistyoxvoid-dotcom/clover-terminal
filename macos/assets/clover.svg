@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Clover Terminal mark: one four-leaf clover, drawn from four heart-shaped leaves. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12261a"/>
+      <stop offset="1" stop-color="#08120c"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8ff0a4"/>
+      <stop offset="1" stop-color="#2fbf63"/>
+    </linearGradient>
+    <linearGradient id="leaf2" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6fe08c"/>
+      <stop offset="1" stop-color="#22a755"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <g transform="translate(512 512)">
+    <!-- Each leaf: a heart, turned to a quarter of the mark. -->
+    <g fill="url(#leaf)">
+      <path d="M0 -24 C -34 -150 -206 -170 -206 -296 C -206 -366 -146 -404 -92 -376 C -46 -352 -12 -300 0 -256 C 12 -300 46 -352 92 -376 C 146 -404 206 -366 206 -296 C 206 -170 34 -150 0 -24 Z" transform="rotate(0)"/>
+    </g>
+    <g fill="url(#leaf2)">
+      <path d="M0 -24 C -34 -150 -206 -170 -206 -296 C -206 -366 -146 -404 -92 -376 C -46 -352 -12 -300 0 -256 C 12 -300 46 -352 92 -376 C 146 -404 206 -366 206 -296 C 206 -170 34 -150 0 -24 Z" transform="rotate(90)"/>
+      <path d="M0 -24 C -34 -150 -206 -170 -206 -296 C -206 -366 -146 -404 -92 -376 C -46 -352 -12 -300 0 -256 C 12 -300 46 -352 92 -376 C 146 -404 206 -366 206 -296 C 206 -170 34 -150 0 -24 Z" transform="rotate(180)"/>
+      <path d="M0 -24 C -34 -150 -206 -170 -206 -296 C -206 -366 -146 -404 -92 -376 C -46 -352 -12 -300 0 -256 C 12 -300 46 -352 92 -376 C 146 -404 206 -366 206 -296 C 206 -170 34 -150 0 -24 Z" transform="rotate(270)"/>
+    </g>
+    <!-- The stem, and the one stroke that ties the leaves together. -->
+    <path d="M0 40 C 0 120 26 190 74 250" stroke="#2fbf63" stroke-width="34" stroke-linecap="round" fill="none"/>
+    <circle r="34" fill="#0d1c13"/>
+  </g>
+</svg>

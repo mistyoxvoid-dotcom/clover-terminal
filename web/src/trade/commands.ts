@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Trading by typing, in the Commands palette (and from hotkeys): a line is
  * read into what it will do, shown in words before Enter sends it.
@@ -497,7 +498,7 @@ export function describeCondition(c: Condition): string {
   return `${c.coin} ${o} ${c.value}`;
 }
 
-/** tradoor's own keys, which a binding may not take. */
+/** clover's own keys, which a binding may not take. */
 const TAKEN: Record<string, string> = {
   ...Object.fromEntries(['t', 'h', 'j', 'r', 'c', 'f', 'n', 'm', 'l', 's', 'b', 'p'].map((c) => [`alt+${c}`, 'a drawing tool'])),
   'alt+g': 'the magnet',

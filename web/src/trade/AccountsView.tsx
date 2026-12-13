@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Every trading account in this browser, and how to add one: on Hyperliquid or
  * Lighter, by the owner's wallet approving a key made here, by pasting a key
@@ -138,7 +139,7 @@ export function AddAccount(props: { venue?: Venue } = {}) {
         <input class="om-input" placeholder={name()} maxlength="40" value={label()} onInput={(e) => setLabel(e.currentTarget.value)} />
       </label>
       <Show when={venue() === 'lighter'}>
-        <label class="om-field" data-tip="The API key's place on the account, 4 to 254. tradoor takes its own so it replaces no other app's key">
+        <label class="om-field" data-tip="The API key's place on the account, 4 to 254. clover takes its own so it replaces no other app's key">
           <span>{tl('Key index')}</span>
           <input class="om-input num" type="number" min="4" max="254" value={keyIndex()} onInput={(e) => setKeyIndex(Math.min(254, Math.max(4, Number(e.currentTarget.value) || TRADOOR_KEY_INDEX)))} />
         </label>
@@ -196,7 +197,7 @@ export function AddAccount(props: { venue?: Venue } = {}) {
       <p class="dim om-note">
         {venue() === 'hyperliquid'
           ? tl('Your wallet signs once to approve a key made here: it places and cancels orders, it cannot withdraw. Nothing is moved.')
-          : tl("Your wallet signs once to register an API key made here. Lighter lets an API key withdraw only back to your own address, and tradoor's signer cannot sign a withdrawal or transfer at all. Nothing is moved.")}
+          : tl("Your wallet signs once to register an API key made here. Lighter lets an API key withdraw only back to your own address, and clover's signer cannot sign a withdrawal or transfer at all. Nothing is moved.")}
       </p>
       <details>
         <summary>{tlf('Paste a key made on {0}', VENUE_NAME[venue()])}</summary>
@@ -249,7 +250,7 @@ export function Vault() {
   return (
     <section class="om-add">
       <h3>{tl('Keys')}</h3>
-      <p class="dim om-note">{tl("Every API key and wallet key stays in this browser. tradoor's server never receives one and has no way to. Each is kept under layers of encryption:")}</p>
+      <p class="dim om-note">{tl("Every API key and wallet key stays in this browser. clover's server never receives one and has no way to. Each is kept under layers of encryption:")}</p>
       <ol class="om-layers">
         <li class="on">
           <b>{tl('Its own key')}</b> — {tl('AES-256-GCM, made for that key alone')}
@@ -339,7 +340,7 @@ export function Vault() {
           <li>
             {rich('{0} holds this browser’s key as a locked {1}: not even DevTools can show its bytes.', <b>wrap</b>, <code>CryptoKey</code>)}
           </li>
-          <li>{tl('Nothing of it is on tradoor’s server: the Network tab shows the keys never sent, only signed orders to the exchange.')}</li>
+          <li>{tl('Nothing of it is on clover’s server: the Network tab shows the keys never sent, only signed orders to the exchange.')}</li>
         </ol>
         <p class="warn">{rich('Delete nothing there: without {0}, every key kept here is gone for good. Remove accounts from this page instead.', <b>wrap</b>)}</p>
       </details>

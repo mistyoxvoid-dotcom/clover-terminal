@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 import { setSettingsSection, settingsSection, setSmoothZoom, smoothZoom } from '../app/ui';
 import { createSignal, For, type JSX, lazy, onCleanup, Show } from 'solid-js';
 import { api, type DiscordStatus, errorText, json, type PushStatus, type TelegramStatus } from '../lib/api';
@@ -556,7 +557,7 @@ function PushCard() {
             <Show when={!pushSupported()}>
               <div class="dim">
                 {onApple() && !installed()
-                  ? tl('On iPhone and iPad: tap Share, then Add to Home Screen, open Tradoor from that icon, and turn notifications on here.')
+                  ? tl('On iPhone and iPad: tap Share, then Add to Home Screen, open Clover from that icon, and turn notifications on here.')
                   : tl('This browser cannot show notifications from a site.')}
               </div>
             </Show>
@@ -611,7 +612,7 @@ function PushCard() {
 /**
  * Alerts on Discord, for readers whose network blocks Telegram. Connecting
  * opens Discord's authorize page in a new tab; the server adds the reader to
- * the Tradoor Terminal server so its bot may message them, and this card reads
+ * the Clover Terminal server so its bot may message them, and this card reads
  * the status again until the account appears.
  */
 function DiscordCard() {
@@ -678,7 +679,7 @@ function DiscordCard() {
           </div>
           <Show when={s().enabled}>
             <Show when={s().users.length === 0}>
-              <div class="dim">{tl('Connecting adds you to the Tradoor Terminal server, so the bot can send you direct messages.')}</div>
+              <div class="dim">{tl('Connecting adds you to the Clover Terminal server, so the bot can send you direct messages.')}</div>
             </Show>
             <For each={s().users}>
               {(user) => (
@@ -1318,7 +1319,7 @@ function ThemesSection() {
       </div>
       <div class="set-actions">
         <button class="btn" onClick={() => pick(THEMES[0]!)}>
-          {tl('Back to tradoor dark')}
+          {tl('Back to clover dark')}
         </button>
       </div>
     </>

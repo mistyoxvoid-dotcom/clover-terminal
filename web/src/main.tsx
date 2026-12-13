@@ -7,9 +7,8 @@ import { installTooltips } from './lib/tooltip';
 import { startLang } from './lib/i18n';
 import { collectDiscord, keepSessionInCookie, LOCAL_SIGN_IN } from './lib/owner';
 
-// On the old address public/moved.js, read before this, is already sending the visitor on: nothing to start.
-const leaving = ['tradoor.rsalianto.com', 'www.tradoorterminal.com'].includes(location.hostname);
-if (!leaving) start();
+// MODIFIED by Clover Terminal: the old-address redirect is gone with Tradoor's domains.
+start();
 
 function start(): void {
   // The language first: its words load while the page does.
@@ -28,7 +27,7 @@ function start(): void {
     try {
       warm();
     } catch (e) {
-      console.warn('tradoor: could not start early', e);
+      console.warn('clover: could not start early', e);
     }
   }
 }

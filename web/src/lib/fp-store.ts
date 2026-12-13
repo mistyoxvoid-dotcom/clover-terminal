@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Footprints recorded in this browser, kept in its own database (IndexedDB) and
  * nowhere else: a minute a record, keyed by market and minute, and a record a
@@ -60,7 +61,7 @@ export async function writeMarket(record: MarketRecord): Promise<void> {
 
 /** A market's record and minutes changed by one writer at a time: the recorder and the fills, in any tab. */
 export const alone = <T>(market: string, run: () => Promise<T>): Promise<T> =>
-  typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(`tradoor-store:${market}`, run) : run();
+  typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(`clover-store:${market}`, run) : run();
 
 /** A market's minutes from `from` to `to`, oldest first. */
 export async function readMinutes(market: string, from: number, to: number): Promise<[number, Levels][]> {

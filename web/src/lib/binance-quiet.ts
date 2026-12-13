@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Binance counts an address's calls a minute at a time and answers 429 once
  * they are spent; asked again before the minute turns, it bans the address
@@ -7,7 +8,7 @@
  */
 const until = new Map<string, number>();
 let channel: BroadcastChannel | null | undefined;
-const told = (): BroadcastChannel | null => (channel ??= typeof BroadcastChannel === 'function' ? new BroadcastChannel('tradoor-binance') : null);
+const told = (): BroadcastChannel | null => (channel ??= typeof BroadcastChannel === 'function' ? new BroadcastChannel('clover-binance') : null);
 
 export const isBinance = (host: string): boolean => /(^|\.)binance\.(com|vision)$/.test(host);
 

@@ -1,5 +1,6 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
- * tradoor messenger: one room for everyone with tradoor open, beside the GitHub
+ * clover messenger: one room for everyone with clover open, beside the GitHub
  * mark. Anyone may write; a signed-in account with a username writes as
  * @username, anyone else as a guest. What the server keeps of it, and what it
  * refuses (links in any spelling, floods, the muted), is in bins/server
@@ -42,7 +43,7 @@ const MOST_STREAMS = 12;
 
 const [products] = createResource(() => catalog().catch(() => null));
 
-/** The market a tag stands for: Binance's perpetual first, then its spot, another exchange's, or tradoor's own index. */
+/** The market a tag stands for: Binance's perpetual first, then its spot, another exchange's, or clover's own index. */
 function marketOfTag(tag: string): Product | null {
   const c = products();
   if (!c) return null;
@@ -258,20 +259,20 @@ export function Messenger(props: { onClose(): void }) {
   const held = () => accountsOnly() && !as();
 
   return (
-    <section class="msgr" role="dialog" aria-label={tl('tradoor messenger')} onPointerDown={(e) => e.stopPropagation()}>
+    <section class="msgr" role="dialog" aria-label={tl('clover messenger')} onPointerDown={(e) => e.stopPropagation()}>
       <header>
         <Icon name="chat" size={14} />
-        <span class="title">{tl('tradoor messenger')}</span>
+        <span class="title">{tl('clover messenger')}</span>
         <span class="live">
           <span class="dot" aria-hidden="true" />
           {online() || '·'} {tl('online')}
         </span>
-        <button class="x" aria-label={tl('Close tradoor messenger')} data-tip="Close · Esc" onClick={() => props.onClose()}>
+        <button class="x" aria-label={tl('Close clover messenger')} data-tip="Close · Esc" onClick={() => props.onClose()}>
           ✕
         </button>
       </header>
       {/* Said always: the bait a link cannot carry is talk, and talk is answered here. */}
-      <p class="msgr-safe">{tl('tradoor never asks for your keys, seed phrase or login. No one here is tradoor staff.')}</p>
+      <p class="msgr-safe">{tl('clover never asks for your keys, seed phrase or login. No one here is clover staff.')}</p>
       <div class="msgr-list" ref={list} onScroll={onScroll}>
         <Show when={loaded()} fallback={<p class="msgr-note">{tl('Loading…')}</p>}>
           <Show when={messages().length > 0} fallback={<p class="msgr-note">{tl('No messages yet. Say hello.')}</p>}>
@@ -283,7 +284,7 @@ export function Messenger(props: { onClose(): void }) {
                       {m.name}
                     </span>
                     <Show when={byDev(m)}>
-                      <i class="msgr-dev" data-tip="tradoor's developer">
+                      <i class="msgr-dev" data-tip="clover's developer">
                         DEV
                       </i>
                     </Show>

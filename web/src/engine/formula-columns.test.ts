@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /// <reference lib="deno.ns" />
 /**
  * The formula module reads its bars as seven columns, the buyers last
@@ -79,6 +80,6 @@ Deno.test('a script that names itself is named so in the legend, its author kept
   const src = 'input kind = "Perp" from "Perp", "Spot" "Markets"\ntitle("CVD · " + kind)\nplot(close, "C")';
   const time = [0, 1].map((i) => 1_700_000_000_000 + i * 3_600_000);
   const out = run(src, [time, [1, 1], [2, 2], [0, 0], [1, 1], [5, 5], [-1, -1]]);
-  assertEquals(labelOf(out.text, 'Mine 14 · @tradoor'), 'CVD · Perp · @tradoor');
+  assertEquals(labelOf(out.text, 'Mine 14 · @clover'), 'CVD · Perp · @clover');
   assertEquals(labelOf('pane\t0\n', 'Mine 14'), 'Mine 14', 'one with no title keeps its name and settings');
 });

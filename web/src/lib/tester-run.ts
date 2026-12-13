@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * A chart's strategy tester at work: the strategy run as the chart's bars
  * change, older bars asked for where the test reaches past them, and a notice
@@ -82,7 +83,7 @@ export function runTester(c: TesterChart) {
     toast({ tone: 'info', title: n.title, body: n.what });
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
       try {
-        new Notification(n.title, { body: n.what, tag: `tradoor-bt-${c.id}` });
+        new Notification(n.title, { body: n.what, tag: `clover-bt-${c.id}` });
       } catch {
         // A phone's browser may take notices from a service worker alone: the toast said it.
       }

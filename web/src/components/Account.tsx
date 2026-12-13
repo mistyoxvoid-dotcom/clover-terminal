@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 import { createSignal, For, onCleanup, Show } from 'solid-js';
 import { api, errorText, json, type AccountStatus, type Holdings, type Linked } from '../lib/api';
 import { Icon } from '../lib/icons';
@@ -291,7 +292,7 @@ export function AccountCard(props: { onSignedIn?: () => void }) {
                     </Show>
                   </div>
                   <p class="note">
-                    {tl('No password and no phone number: the tradoor bot asks you to confirm in Telegram, and your alerts then come to that chat. If you already have an account, this browser switches to it; anything made here before signing in stays behind.')}
+                    {tl('No password and no phone number: the clover bot asks you to confirm in Telegram, and your alerts then come to that chat. If you already have an account, this browser switches to it; anything made here before signing in stays behind.')}
                   </p>
                 </Show>
                 <Show when={s().discord}>
@@ -360,7 +361,7 @@ export function AccountCard(props: { onSignedIn?: () => void }) {
                   <Show when={offer()}>
                     {(o) => (
                       <div class="merge">
-                        <p class="note">{tl('That one already opens another Tradoor Terminal account. Join the two: choose whose things to keep. The other one\'s drawings, alerts and journal are not moved; they stay stored, unopened.')}</p>
+                        <p class="note">{tl('That one already opens another Clover Terminal account. Join the two: choose whose things to keep. The other one\'s drawings, alerts and journal are not moved; they stay stored, unopened.')}</p>
                         <div class="merge-pair">
                           <For each={[{ which: 'this' as const, label: 'This account', h: o().mine }, { which: 'other' as const, label: 'The other account', h: o().other }]}>
                             {(side) => (

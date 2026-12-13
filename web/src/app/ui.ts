@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /** Page-wide UI state that is not part of the saved workspace. */
 import { createSignal } from 'solid-js';
 import type { DrawingPoint, MagnetMode } from '../engine/protocol';
@@ -12,7 +13,6 @@ export type Overlay =
   | { kind: 'palette' }
   | { kind: 'settings' }
   | { kind: 'help' }
-  | { kind: 'referrals' }
   | { kind: 'note'; initial?: string; save(label: string): void };
 
 export const [overlay, setOverlay] = createSignal<Overlay | null>(null);

@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Candle loaders of the exchanges beyond Binance and Bybit, loaded with the
  * first market on one of them. Each returns `[time, open, high, low, close,
@@ -21,7 +22,7 @@ export async function venueRows(ref: MarketRef, native: string, interval: string
   if (own) return own(ref.venue, native, interval, range, limit, getJson, ms);
   switch (ref.venue) {
     case 'index': {
-      // Worked out by the tradoor server, and asked of it: never relayed. The
+      // Worked out by the clover server, and asked of it: never relayed. The
       // latest bars are asked for without an end, so every chart asks alike
       // and the server's kept answer serves them all.
       let url = `/api/index/candles?symbol=${ref.symbol}&interval=${interval}&limit=${limit}`;
@@ -39,4 +40,3 @@ export async function venueRows(ref: MarketRef, native: string, interval: string
     }
   }
 }
-

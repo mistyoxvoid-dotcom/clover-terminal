@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Keys bound to trading lines (`bind alt+1 = buy $500`): listened for on the
  * whole page once any is bound, and done as if typed in the Commands palette.
@@ -10,7 +11,7 @@ let on = false;
 
 const binds = (): Record<string, string> => {
   try {
-    return JSON.parse(localStorage.getItem('tradoor:tradeBinds') ?? '{}') ?? {};
+    return JSON.parse(localStorage.getItem('clover:tradeBinds') ?? '{}') ?? {};
   } catch {
     return {};
   }

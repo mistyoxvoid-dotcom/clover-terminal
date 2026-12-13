@@ -1,0 +1,381 @@
+import Cocoa
+import WebKit
+
+/// One native window. Inside it, the Clover Terminal app: a SolidJS page drawn by
+/// a Rust/WebAssembly chart engine, given by the server this app starts on
+/// 127.0.0.1, with its own PostgreSQL.
+///
+/// MODIFIED by Clover Terminal: name, bundle, menus, About and Credits.
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
+    private var window: NSWindow!
+    private var webView: WKWebView!
+    private var loading: NSView!
+    private var statusLabel: NSTextField!
+    private var spinner: NSProgressIndicator!
+    private var supervisor: Supervisor?
+    private var started = false
+
+    // MARK: - Lifecycle
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        buildMenu()
+        buildWindow()
+        start()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        supervisor?.stop()
+        return .terminateNow
+    }
+
+    private func start() {
+        guard !started else { return }
+        started = true
+        statusLabel.stringValue = "Starting Clover Terminal…"
+        spinner.startAnimation(nil)
+        do {
+            let supervisor = try Supervisor()
+            self.supervisor = supervisor
+            supervisor.start(
+                status: { [weak self] text in
+                    DispatchQueue.main.async { self?.statusLabel.stringValue = text }
+                },
+                ready: { [weak self] url in
+                    guard let self else { return }
+                    self.spinner.stopAnimation(nil)
+                    var request = URLRequest(url: url)
+                    request.cachePolicy = .reloadIgnoringLocalCacheData
+                    self.webView.load(request)
+                },
+                failed: { [weak self] error in
+                    self?.show(error: error)
+                }
+            )
+        } catch {
+            show(error: error)
+        }
+    }
+
+    private func show(error: Error) {
+        spinner.stopAnimation(nil)
+        statusLabel.stringValue = "Clover Terminal could not start"
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = "Clover Terminal could not start"
+        var text = error.localizedDescription
+        if let supervisor {
+            text += "\n\nThe log is at:\n\(supervisor.logPath)"
+        }
+        alert.informativeText = text
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Show Log")
+        if alert.runModal() == .alertSecondButtonReturn, let supervisor {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: supervisor.logPath)])
+        }
+        NSApp.terminate(nil)
+    }
+
+    // MARK: - Window
+
+    private func buildWindow() {
+        window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Clover Terminal"
+        window.minSize = NSSize(width: 720, height: 480)
+        window.center()
+        window.setFrameAutosaveName("clover-main")
+        window.backgroundColor = NSColor(red: 0x07 / 255, green: 0x09 / 255, blue: 0x07 / 255, alpha: 1)
+        window.isReleasedWhenClosed = false
+
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+        configuration.preferences.isElementFullscreenEnabled = true
+        configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
+
+        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = false
+        webView.allowsMagnification = false
+        webView.setValue(false, forKey: "drawsBackground")
+        webView.underPageBackgroundColor = NSColor(red: 0x07 / 255, green: 0x09 / 255, blue: 0x07 / 255, alpha: 1)
+        if #available(macOS 13.3, *) {
+            webView.isInspectable = true
+        }
+        webView.translatesAutoresizingMaskIntoConstraints = false
+
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900))
+        container.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            webView.topAnchor.constraint(equalTo: container.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+
+        loading = buildLoadingView()
+        loading.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(loading)
+        NSLayoutConstraint.activate([
+            loading.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            loading.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            loading.topAnchor.constraint(equalTo: container.topAnchor),
+            loading.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+
+        window.contentView = container
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(webView)
+    }
+
+    private func buildLoadingView() -> NSView {
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor(red: 0x07 / 255, green: 0x09 / 255, blue: 0x07 / 255, alpha: 1).cgColor
+
+        let title = NSTextField(labelWithString: "Clover Terminal")
+        title.font = NSFont.systemFont(ofSize: 30, weight: .semibold)
+        title.textColor = NSColor(red: 0x5E / 255, green: 0xE6 / 255, blue: 0x8C / 255, alpha: 1)
+        title.alignment = .center
+
+        spinner = NSProgressIndicator()
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.isIndeterminate = true
+        spinner.startAnimation(nil)
+
+        statusLabel = NSTextField(labelWithString: "Starting Clover Terminal…")
+        statusLabel.font = NSFont.systemFont(ofSize: 13)
+        statusLabel.textColor = NSColor(white: 0.62, alpha: 1)
+        statusLabel.alignment = .center
+        statusLabel.lineBreakMode = .byTruncatingTail
+
+        let stack = NSStackView(views: [title, spinner, statusLabel])
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 14
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            statusLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 520),
+        ])
+        return view
+    }
+
+    // MARK: - WKNavigationDelegate
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard loading.superview != nil else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            loading.animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            self?.loading.removeFromSuperview()
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        // A reload asked for by a stale navigation is not worth a dialog.
+        if (error as NSError).code == NSURLErrorCancelled { return }
+        statusLabel?.stringValue = "The page could not load: \(error.localizedDescription)"
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code == NSURLErrorCancelled { return }
+        statusLabel?.stringValue = "The page could not load: \(error.localizedDescription)"
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else {
+            decisionHandler(.allow)
+            return
+        }
+        if isLocal(url) {
+            decisionHandler(.allow)
+            return
+        }
+        if let scheme = url.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme) {
+            NSWorkspace.shared.open(url)
+        }
+        decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard let url = navigationAction.request.url else { return nil }
+        if isLocal(url) {
+            webView.load(navigationAction.request)
+        } else {
+            NSWorkspace.shared.open(url)
+        }
+        return nil
+    }
+
+    private func isLocal(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return host == "127.0.0.1" || host == "localhost" || host == "::1"
+    }
+
+    // MARK: - Commands
+
+    @objc private func reload(_ sender: Any?) {
+        webView.reload()
+    }
+
+    @objc private func hardReload(_ sender: Any?) {
+        webView.reloadFromOrigin()
+    }
+
+    @objc private func zoomIn(_ sender: Any?) {
+        webView.pageZoom = min(webView.pageZoom + 0.1, 3.0)
+    }
+
+    @objc private func zoomOut(_ sender: Any?) {
+        webView.pageZoom = max(webView.pageZoom - 0.1, 0.5)
+    }
+
+    @objc private func zoomActual(_ sender: Any?) {
+        webView.pageZoom = 1.0
+    }
+
+    @objc private func showInspector(_ sender: Any?) {
+        guard #available(macOS 13.3, *) else { return }
+        webView.isInspectable = true
+        let selector = NSSelectorFromString("_showInspector")
+        if webView.responds(to: selector) {
+            webView.perform(selector)
+        }
+    }
+
+    // MARK: - Menu
+
+    private func buildMenu() {
+        let main = NSMenu()
+
+        let appItem = NSMenuItem()
+        main.addItem(appItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "About Clover Terminal", action: #selector(showAbout(_:)), keyEquivalent: "").target = self
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Hide Clover Terminal", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quit Clover Terminal", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+
+        let editItem = NSMenuItem()
+        main.addItem(editItem)
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+
+        let viewItem = NSMenuItem()
+        main.addItem(viewItem)
+        let viewMenu = NSMenu(title: "View")
+        viewMenu.addItem(withTitle: "Reload", action: #selector(reload(_:)), keyEquivalent: "r").target = self
+        let hard = viewMenu.addItem(withTitle: "Reload Without Cache", action: #selector(hardReload(_:)), keyEquivalent: "r")
+        hard.keyEquivalentModifierMask = [.command, .shift]
+        hard.target = self
+        viewMenu.addItem(.separator())
+        viewMenu.addItem(withTitle: "Actual Size", action: #selector(zoomActual(_:)), keyEquivalent: "0").target = self
+        viewMenu.addItem(withTitle: "Zoom In", action: #selector(zoomIn(_:)), keyEquivalent: "+").target = self
+        viewMenu.addItem(withTitle: "Zoom Out", action: #selector(zoomOut(_:)), keyEquivalent: "-").target = self
+        viewMenu.addItem(.separator())
+        viewMenu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+            .keyEquivalentModifierMask = [.command, .control]
+        let inspector = viewMenu.addItem(withTitle: "Web Inspector", action: #selector(showInspector(_:)), keyEquivalent: "i")
+        inspector.keyEquivalentModifierMask = [.command, .option]
+        inspector.target = self
+        viewItem.submenu = viewMenu
+
+        let windowItem = NSMenuItem()
+        main.addItem(windowItem)
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        windowMenu.addItem(.separator())
+        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowItem.submenu = windowMenu
+        NSApp.windowsMenu = windowMenu
+
+        let helpItem = NSMenuItem()
+        main.addItem(helpItem)
+        let helpMenu = NSMenu(title: "Help")
+        helpMenu.addItem(withTitle: "About and Credits", action: #selector(showAbout(_:)), keyEquivalent: "").target = self
+        helpItem.submenu = helpMenu
+        NSApp.helpMenu = helpMenu
+
+        NSApp.mainMenu = main
+    }
+
+    // MARK: - About, source and licenses
+
+    /// Who made what: Tradoor and its author are credited here, and nowhere else
+    /// in the window.
+    private func credits() -> NSAttributedString {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
+        let text = NSMutableAttributedString()
+        let body = NSFont.systemFont(ofSize: 11)
+        let small = NSFont.systemFont(ofSize: 10)
+
+        func add(_ line: String, _ font: NSFont = body, bold: Bool = false) {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            paragraph.paragraphSpacing = 3
+            text.append(NSAttributedString(string: line, attributes: [
+                .font: bold ? NSFont.boldSystemFont(ofSize: font.pointSize) : font,
+                .foregroundColor: NSColor.labelColor,
+                .paragraphStyle: paragraph,
+            ]))
+        }
+
+        add("Clover Terminal \(version)", body, bold: true)
+        add("A native macOS build of Tradoor Terminal.", small)
+        add("")
+        add("Original work: Tradoor Terminal", small, bold: true)
+        add("Copyright its authors: rsalianto and the Tradoor contributors.", small)
+        add("github.com/tradoor-terminal/tradoor", small)
+        add("GNU Affero General Public License, version 3.", small)
+        add("")
+        add("Clover Terminal changes: this app's name, icon,", small)
+        add("menus, About and licenses, and the removal of", small)
+        add("the original author's referral and partner links.", small)
+        add("")
+        add("This app also contains PostgreSQL 18,", small)
+        add("Copyright the PostgreSQL Global Development Group", small)
+        add("and contributors, under the PostgreSQL License.", small)
+        add("")
+        return text
+    }
+
+    @objc private func showAbout(_ sender: Any?) {
+        var options: [NSApplication.AboutPanelOptionKey: Any] = [
+            .applicationName: "Clover Terminal",
+            .credits: credits(),
+        ]
+        if let icon = NSApp.applicationIconImage { options[.applicationIcon] = icon }
+        if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+            options[.applicationVersion] = version
+        }
+        NSApp.orderFrontStandardAboutPanel(options: options)
+    }
+
+}

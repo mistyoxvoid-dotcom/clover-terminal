@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 import { assert, assertEquals } from 'jsr:@std/assert';
 import { THEME_KEYS, THEMES, themeOf, withTheme } from './themes.ts';
 
@@ -32,7 +33,7 @@ Deno.test('every theme sets only colours a workspace has, as colours', () => {
       assert(ok, `${t.id}: ${k} = ${v}`);
     }
   }
-  assertEquals(THEMES[0]!.colors, {}, 'tradoor dark is the defaults themselves');
+  assertEquals(THEMES[0]!.colors, {}, 'clover dark is the defaults themselves');
 });
 
 Deno.test('a light theme says so, for the browser’s own controls', () => {

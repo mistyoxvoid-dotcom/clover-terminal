@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /// <reference lib="deno.ns" />
 // Typed trading lines read into what they will do, against a pretend account with a book.
 import { assert, assertAlmostEquals, assertEquals } from 'jsr:@std/assert@1';
@@ -118,7 +119,7 @@ Deno.test('held until conditions are met: price, a ratio, a candle, a time', () 
   assert(err('when 2w btc close > 1: buy 1 btc')?.includes('timeframe'));
 });
 
-Deno.test('what cannot be done says why; keys that are tradoor’s own are not taken', () => {
+Deno.test('what cannot be done says why; keys that are clover’s own are not taken', () => {
   assert(err('fly 1 btc')?.includes('not a command'));
   assert(err('buy btc')?.includes('<size>'));
   assert(err('buy 0.1 btc on nobody')?.includes('No account'));

@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * A phone's drawing tools: a sheet from the bottom in place of the rail down
  * the chart's edge, which took a finger's width of a narrow chart for tools
@@ -59,7 +60,7 @@ export function DrawingSheet(props: { target: () => ChartController | undefined;
           </button>
         </header>
         <div class="ds-body">
-          <Show when={offline()}>{(why) => <p class="ds-note warn">{tlf('Drawings are saved on the tradoor server, which is not reachable ({0}).', why())}</p>}</Show>
+          <Show when={offline()}>{(why) => <p class="ds-note warn">{tlf('Drawings are saved on the clover server, which is not reachable ({0}).', why())}</p>}</Show>
           <button class="ds-pan" classList={{ on: armedTool() === '' }} onClick={() => pick('')}>
             <Icon name="pointer" size={16} />
             {tl('Select and pan')}

@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The symbol picker: every market on every venue, searched locally from one
  * catalogue response. Opened by clicking a symbol or simply by typing; the
@@ -66,7 +67,7 @@ const PAGE = 50;
 /** How long a result stays highlighted before its candles are fetched. */
 const WARM_MS = 200;
 
-const LOCK_KEY = 'tradoor:searchExchange';
+const LOCK_KEY = 'clover:searchExchange';
 
 function lockedExchange(): ExchangeId | null {
   try {

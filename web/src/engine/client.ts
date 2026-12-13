@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The page's side of the engine worker. One worker serves every chart, so they
  * share WASM memory, loaded history and exchange sockets.
@@ -91,7 +92,7 @@ function dispatch(msg: FromWorker): void {
 
 function engine(): Worker {
   if (worker) return worker;
-  worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'tradoor-engine' });
+  worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'clover-engine' });
   workersMade += 1;
   worker.onmessage = (e: MessageEvent<FromWorker>) => {
     heardAt = Date.now();

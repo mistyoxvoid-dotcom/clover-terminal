@@ -1,9 +1,10 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * How a chart's studies and layers draw, where the reader changed it. By
  * `owner/plot` — a study's id or a layer's, and one of its plots — either
  * `colour,width,off,pattern` or a number the owner takes. A value back at its default
  * is forgotten, so a chart left alone stores nothing. The engine reads the same
- * spelling (`Styles::parse` in tradoor-render).
+ * spelling (`Styles::parse` in clover-render).
  */
 export type StudyStyles = Record<string, string>;
 

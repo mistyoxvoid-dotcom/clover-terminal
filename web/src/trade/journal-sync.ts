@@ -1,9 +1,10 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The trading accounts' trades kept in the journal: each account's fills
  * worked into round trips — a position from flat back to flat, or still
  * open — and written to the journal, by where each came from, whenever they
  * change. Only for a browser signed in with Telegram: the journal is an
- * account's. Fills, prices and sizes go to tradoor's server for the journal;
+ * account's. Fills, prices and sizes go to clover's server for the journal;
  * no key ever does.
  */
 import { createEffect, createRoot } from 'solid-js';

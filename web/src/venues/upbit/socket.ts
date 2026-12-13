@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Upbit: spot, in won, bitcoin and USDT, named quote first (`KRW-BTC`).
  * Bithumb speaks the same API.
@@ -21,7 +22,7 @@ export function upbitSocket(urls: string[]): TradeSocket {
     books: true,
     frames(_op, _what, _symbol, now) {
       const types = [...(now.trades.length ? [{ type: 'trade', codes: now.trades }] : []), ...(now.book.length ? [{ type: 'orderbook', codes: now.book }] : [])];
-      return types.length ? [[{ ticket: 'tradoor' }, ...types, { format: 'SIMPLE' }]] : [];
+      return types.length ? [[{ ticket: 'clover' }, ...types, { format: 'SIMPLE' }]] : [];
     },
     read(m) {
       const symbol = String(m.cd);

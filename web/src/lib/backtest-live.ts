@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * A chart's strategy, backtested as the chart's closed bars change — so a bar
  * closing live tests it forward. The chart's worker hands the bars over
@@ -58,7 +59,7 @@ const waiting = new Map<number, (out: { meta: string; values: Float64Array; repo
 
 function pool(): Worker {
   if (worker) return worker;
-  worker = new Worker(new URL('../engine/backtest-worker.ts', import.meta.url), { type: 'module', name: 'tradoor-backtest' });
+  worker = new Worker(new URL('../engine/backtest-worker.ts', import.meta.url), { type: 'module', name: 'clover-backtest' });
   worker.onmessage = (e: MessageEvent<PoolOut>) => {
     const m = e.data;
     if (!('req' in m)) return;

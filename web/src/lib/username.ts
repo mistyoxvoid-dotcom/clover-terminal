@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The account's username: what it goes by where others see it — the Frost
  * Scripts it shares — in place of its Telegram name, which it need not give
@@ -26,7 +27,7 @@ export function noteUsername(next: string | null): void {
   writePref(KEY, JSON.stringify({ who: identity(), name: next }));
 }
 
-/** Chosen for good. Throws what the server said: taken, or tradoor's own. */
+/** Chosen for good. Throws what the server said: taken, or clover's own. */
 export async function claimUsername(raw: string): Promise<string> {
   const r = await api.claimUsername(raw);
   noteUsername(r.username);

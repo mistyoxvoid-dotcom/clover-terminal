@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Exchange WebSocket streams, shared: one socket per venue however many charts
  * and watchlist rows listen, each topic subscribed once and reference counted.
@@ -162,7 +163,7 @@ export function nextUrl(urls: readonly string[], index: number, dead: (url: stri
   return list[index % list.length]!;
 }
 
-/** Whether a stream arrives through the tradoor server rather than the exchange. */
+/** Whether a stream arrives through the clover server rather than the exchange. */
 export const isRelayed = (url: string): boolean => url.includes('/api/relay/ws');
 
 /**

@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Rule and script alerts watched by the page: each is weighed when a bar of its timeframe
  * closes, never on a trade, on the bars every chart reads (lib/rule-check).
@@ -15,7 +16,7 @@
  *
  * Closing the watching tab asks first while it weighs an alert nothing else
  * will: one under 15m, or one the server leaves to the page, with no other
- * tradoor tab in line to take the watch over.
+ * clover tab in line to take the watch over.
  */
 import { alertState, announce, pageMarkets, pageOnlyAlerts, recorded, upsert } from './alerts';
 import { onClose } from './alert-rules';
@@ -66,7 +67,7 @@ export function watchRules(): void {
   });
 }
 
-/** Whether another tradoor tab waits for the watch, and would go on with it. */
+/** Whether another clover tab waits for the watch, and would go on with it. */
 let othersInLine = false;
 
 async function lookForOthers(): Promise<void> {

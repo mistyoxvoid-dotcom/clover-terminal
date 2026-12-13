@@ -1,7 +1,8 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The owner's announcement as a banner in the middle of the screen: a new
  * feature shown off, with its picture. Its button opens its link — here, where
- * it is a link into tradoor itself, so `?script=…` and the like take effect;
+ * it is a link into clover itself, so `?script=…` and the like take effect;
  * elsewhere, apart. Closed with the button, the ✕, Escape or a click beside it.
  */
 import { Show } from 'solid-js';
@@ -38,7 +39,7 @@ export default function AnnouncementBanner() {
             </button>
             <Show when={a.image}>{(src) => <img src={src()} alt="" />}</Show>
             <div class="announce-text">
-              <span class="eyebrow">{a.tone === 'warn' ? tl('Notice') : tl('New in tradoor')}</span>
+              <span class="eyebrow">{a.tone === 'warn' ? tl('Notice') : tl('New in clover')}</span>
               <h2>{tl(a.title)}</h2>
               <Show when={a.body}>
                 <p>{a.body}</p>

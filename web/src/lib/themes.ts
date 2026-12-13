@@ -1,6 +1,7 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Themes: every colour a workspace can override (lib/theme), picked whole in
- * Settings. tradoor dark is the defaults themselves; the rest follow themes
+ * Settings. clover dark is the defaults themselves; the rest follow themes
  * traders share, whose chart colours they keep — background, grid, axis text, crosshair, candles — with a page around
  * the chart to match, light or dark.
  */
@@ -32,7 +33,7 @@ const CLASSIC_STUDIES = { study0: '#2962FF', study1: '#9C27B0', study2: '#FF9800
 const PASTEL_STUDIES = { study0: '#5B7DB1', study1: '#A78BCB', study2: '#E0A458', study3: '#6CB4A8', study4: '#D98BA3', study5: '#8FBF7A' };
 
 export const THEMES: readonly ThemePreset[] = [
-  { id: 'tradoor-dark', name: 'tradoor dark', note: 'The terminal as it comes: lime on near-black', colors: {} },
+  { id: 'clover-dark', name: 'clover dark', note: 'The terminal as it comes: lime on near-black', colors: {} },
   {
     id: 'canvas',
     name: 'Canvas',

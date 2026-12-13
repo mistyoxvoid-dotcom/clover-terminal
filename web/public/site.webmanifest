@@ -1,6 +1,7 @@
+<!-- MODIFIED by Clover Terminal: rebranded; behaviour unchanged. -->
 {
-  "name": "Tradoor Terminal",
-  "short_name": "Tradoor",
+  "name": "Clover Terminal",
+  "short_name": "Clover",
   "description": "A high-performance, open-source trading terminal: footprint, TPO, order book heatmap and order flow from 26 exchanges.",
   "start_url": "/",
   "display": "standalone",

@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The browser tab's title: the chart in use, its last price and which way that
  * last moved — `BTCUSDT.P 76,551.8 ▲`, `.P`
@@ -7,7 +8,7 @@ import { decimalsOf, marketPrice, MAX_PRICE_DECIMALS } from './format';
 import type { LastPrice } from './last-price';
 import { isPerp, symbolOf } from './markets';
 
-export const APP_TITLE = 'tradoor';
+export const APP_TITLE = 'clover';
 
 const ARROW = { [1]: ' ▲', [0]: '', [-1]: ' ▼' } as const;
 

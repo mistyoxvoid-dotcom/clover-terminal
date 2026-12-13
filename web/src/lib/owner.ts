@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Who this browser is to the server. Before signing in: an id of its own, 128
  * random bits made on first use and kept, sent with every request, so its
@@ -91,7 +92,7 @@ export async function keepSessionInCookie(): Promise<void> {
 let askedLocally = false;
 
 /** The event main.tsx answers by loading the screen that signs in locally. */
-export const LOCAL_SIGN_IN = 'tradoor-local-sign-in';
+export const LOCAL_SIGN_IN = 'clover-local-sign-in';
 
 /**
  * A server in local mode (bins/server local) answers its owner only, and said

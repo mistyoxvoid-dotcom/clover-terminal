@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The gaps in a browser's footprint recording filled from Binance's trade
  * history: the hours no tab had a market open, newest first, a capped number
@@ -172,7 +173,7 @@ async function fill(
       await new Promise((resolve) => setTimeout(resolve, BACKFILL_PACE[venue]));
       return call();
     };
-    return typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(`tradoor-fill:${venue}`, { signal }, run) : run();
+    return typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(`clover-fill:${venue}`, { signal }, run) : run();
   };
   const ask = async (query: string): Promise<ReturnType<typeof readAggTrades> | null> => {
     for (const host of hosts) {

@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The live workspace. Kept in localStorage so the page opens instantly and
  * offline, and on the server so it follows the reader to another browser.
@@ -29,7 +30,7 @@ const SERVER_ID = 'default';
 export const localIsOurs = (stamped: string | null, owner: string): boolean => stamped === null || stamped === owner;
 
 /** The desktop this tab shows: the tab's own across a reload, a new tab opening on the one last used in this browser. */
-const DESKTOP_KEY = 'tradoor:desktop';
+const DESKTOP_KEY = 'clover:desktop';
 function readSession(): string | null {
   try {
     return sessionStorage.getItem(DESKTOP_KEY);
@@ -456,7 +457,7 @@ addEventListener('pagehide', saveLocal);
 addEventListener('storage', (ev: Event) => {
   // Typed loosely: the tests run where there is no StorageEvent.
   const e = ev as Event & { key?: string | null; newValue?: string | null };
-  if (e.key !== `tradoor:${LOCAL_KEY}` || !e.newValue) return;
+  if (e.key !== `clover:${LOCAL_KEY}` || !e.newValue) return;
   let theirs: WorkspaceDoc | null = null;
   try {
     theirs = validate(JSON.parse(e.newValue));

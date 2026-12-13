@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * The alert form's rows and the rule text they write (crates/core/src/rules.rs
  * reads it): `rsi:14/rsi crossing_down 30 & volume greater 2x20`. The rules
@@ -10,14 +11,14 @@ import { isTimeframe, tfMs } from './timeframes';
 /**
  * The server weighs indicator and script alerts from this timeframe up
  * (rule_watch RULE_MIN_MS); shorter ones are weighed by each reader's own
- * browser, while a tradoor page is open.
+ * browser, while a clover page is open.
  */
 export const SERVER_MIN_MS = 15 * 60_000;
 
-/** Whether an alert on this timeframe is weighed only while a tradoor page is open. */
+/** Whether an alert on this timeframe is weighed only while a clover page is open. */
 export const pageOnly = (tf: string): boolean => isTimeframe(tf.trim()) && tfMs(tf.trim()) < SERVER_MIN_MS;
 
-export const PAGE_ONLY_NOTE = 'Under 15m this alert is checked by this browser, not the server: it runs only while a tradoor tab is open, and stops when the last one closes.';
+export const PAGE_ONLY_NOTE = 'Under 15m this alert is checked by this browser, not the server: it runs only while a clover tab is open, and stops when the last one closes.';
 
 export type RuleOp =
   | 'crossing'
@@ -223,7 +224,7 @@ export interface RulePreset {
   label: string;
   rows: RuleRow[];
   any?: boolean;
-  /** From an indicator on the reader's chart, with its settings there; else one tradoor offers to all. */
+  /** From an indicator on the reader's chart, with its settings there; else one clover offers to all. */
   mine?: boolean;
 }
 

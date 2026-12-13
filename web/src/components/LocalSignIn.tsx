@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * Signing in to a server in local mode (bins/server local): it keeps one
  * account, its owner's, and gives a browser a session of it — at once on the
@@ -16,7 +17,7 @@ async function ask(password?: string): Promise<{ status: number; body: Answer }>
     const res = await fetch('/api/account/local', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(password === undefined ? {} : { password }) });
     return { status: res.status, body: ((await res.json().catch(() => null)) ?? {}) as Answer };
   } catch {
-    return { status: 0, body: { error: tl('the tradoor server is not reachable') } };
+    return { status: 0, body: { error: tl('the clover server is not reachable') } };
   }
 }
 
@@ -47,7 +48,7 @@ function Screen(props: { first: Answer }) {
     <div class="backdrop local-signin">
       <form class="dialog narrow" onSubmit={(e) => void submit(e)}>
         <header>
-          <span class="title caps">{tl('This tradoor server')}</span>
+          <span class="title caps">{tl('This clover server')}</span>
         </header>
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px', padding: '14px' }}>
           <Show

@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * "Only when…": the conditions an order or an algorithm waits for, edited in
  * the ticket — a price, one coin in another, a candle's close or volume, a
@@ -117,7 +118,7 @@ export function ConditionsEditor(props: { state: ReturnType<typeof useConditions
           + {tl('Another condition')}
         </button>
       </Show>
-      <p class="dim om-note">{tl('Checked while tradoor is open; candles once each closes. The order goes out, held to your guards, the moment they are met.')}</p>
+      <p class="dim om-note">{tl('Checked while clover is open; candles once each closes. The order goes out, held to your guards, the moment they are met.')}</p>
     </div>
   );
 }

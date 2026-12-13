@@ -1,9 +1,10 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * A strategy traded live: when the strategy tester's run of a chart closes a
  * bar with an order, the same order goes to an account — a long or a short at
  * the market, sized in dollars, turning a position the other way round when
  * there is one; an exit closes the position. Set per market and timeframe, in
- * this browser, as the accounts are; it runs while tradoor and a chart of it
+ * this browser, as the accounts are; it runs while clover and a chart of it
  * are open, and trades a bar once however many charts show it.
  */
 import { readJson, writePref } from '../lib/prefs';

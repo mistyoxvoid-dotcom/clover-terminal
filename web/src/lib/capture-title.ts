@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 /**
  * A chart picture's title, in its top-left corner where the legend stands on
  * screen: the market, its timeframe and exchange, the bar's prices, and when
@@ -98,7 +99,7 @@ export async function titled({ picture, px }: { picture: ImageBitmap; px: number
 const [BIG, SMALL] = [11.5, 7.5];
 
 /**
- * The owl in the 34px box the live chart gives it, and TRADOOR TERMINAL to its
+ * The owl in the 34px box the live chart gives it, and CLOVER TERMINAL to its
  * right as the top bar writes it: the name bold, TERMINAL spread under it to
  * the same width, the two centred on the owl.
  */
@@ -110,10 +111,10 @@ function signed(ctx: CanvasRenderingContext2D, owl: HTMLImageElement, x: number,
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   ctx.fillStyle = color;
-  // TRADOOR, its letters spaced as the bar's are (0.12em), the last one's space not counted.
+  // CLOVER, its letters spaced as the bar's are (0.12em), the last one's space not counted.
   // The two lines together stand as tall as the owl's head and wings.
   ctx.font = `700 ${BIG}px ${family}`;
-  const big = [...'TRADOOR'];
+  const big = [...'CLOVER'];
   const track = BIG * 0.12;
   const widths = big.map((c) => ctx.measureText(c).width);
   const wide = widths.reduce((a, b) => a + b, 0) + track * (big.length - 1);

@@ -45,26 +45,24 @@ else
 fi
 
 step "Rust server and recorder (universal)"
-# Both architectures, joined with lipo: Apple silicon and Intel.
-if [ ! -x target/release/tradoor-server ] || [ ! -x target/release/tradoor-recorder ] \
-   || [ ! -x target/x86_64-apple-darwin/release/tradoor-server ]; then
-  cargo build --release -p tradoor-server -p tradoor-recorder
-  rustup target add x86_64-apple-darwin >/dev/null 2>&1 || true
-  cargo build --release --target x86_64-apple-darwin -p tradoor-server -p tradoor-recorder
-else
-  echo "already built"
-fi
+# Both architectures, joined with lipo: Apple silicon and Intel. Built every
+# time, so the bundle never holds an older program than the source: cargo skips
+# the work when nothing changed.
+cargo build --release -p tradoor-server -p tradoor-recorder
+rustup target add x86_64-apple-darwin >/dev/null 2>&1 || true
+cargo build --release --target x86_64-apple-darwin -p tradoor-server -p tradoor-recorder
 mkdir -p target/universal
 for tool in tradoor-server tradoor-recorder; do
   lipo -create "target/release/$tool" "target/x86_64-apple-darwin/release/$tool" -output "target/universal/$tool"
 done
 
 step "Web app"
-if [ ! -f web/dist/index.html ]; then
-  (cd web && deno install && deno task build)
-else
-  echo "already built"
+# Built every time too: the guard below reads these files. `mkdir -p dist`
+# because the build reads the folder before it fills it.
+if [ ! -d web/node_modules ]; then
+  (cd web && deno install)
 fi
+(cd web && mkdir -p dist && deno task build)
 
 step "PostgreSQL for the bundle"
 if [ ! -x macos/vendor/pgsql/bin/postgres ] || [ ! -d macos/vendor/pgsql/share/postgresql ]; then
@@ -113,6 +111,9 @@ cp macos/licenses/NOTICES.txt "$LICENSES/NOTICES.txt"
 cp macos/SOURCE.txt "$APP/Contents/Resources/SOURCE.txt"
 # The same set goes in the disk image, beside the app.
 ls "$LICENSES"
+
+step "Brand check"
+python3 macos/brand-check.py "$APP"
 
 step "Icon"
 ICONSET="$(mktemp -d)/AppIcon.iconset"

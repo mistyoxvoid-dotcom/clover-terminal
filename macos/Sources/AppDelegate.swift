@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var spinner: NSProgressIndicator!
     private var supervisor: Supervisor?
     private var started = false
+    private var aboutWindow: NSWindow?
 
     // MARK: - Lifecycle
 
@@ -344,7 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = .center
             paragraph.paragraphSpacing = 3
-            text.append(NSAttributedString(string: line, attributes: [
+            text.append(NSAttributedString(string: line + "\n", attributes: [
                 .font: bold ? NSFont.boldSystemFont(ofSize: font.pointSize) : font,
                 .foregroundColor: NSColor.labelColor,
                 .paragraphStyle: paragraph,
@@ -360,8 +361,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         add("GNU Affero General Public License, version 3.", small)
         add("")
         add("Clover Terminal changes: this app's name, icon,", small)
-        add("menus, About and licenses, and the removal of", small)
-        add("the original author's referral and partner links.", small)
+        add("menus, the About text and licenses, and the removal", small)
+        add("of the original author's referral and partner links.", small)
         add("")
         add("This app also contains PostgreSQL 18,", small)
         add("Copyright the PostgreSQL Global Development Group", small)
@@ -394,15 +395,85 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     @objc private func showAbout(_ sender: Any?) {
-        var options: [NSApplication.AboutPanelOptionKey: Any] = [
-            .applicationName: "Clover Terminal",
-            .credits: credits(),
-        ]
-        if let icon = NSApp.applicationIconImage { options[.applicationIcon] = icon }
-        if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
-            options[.applicationVersion] = version
+        // A standard About panel clips long credits. This window is wider
+        // and taller, and the credits scroll if the text is still too long.
+        if let existing = aboutWindow {
+            existing.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
         }
-        NSApp.orderFrontStandardAboutPanel(options: options)
+        let panel = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 460, height: 540),
+            styleMask: [.titled, .closable],
+            backing: .buffered, defer: false)
+        panel.title = "About Clover Terminal"
+        panel.isReleasedWhenClosed = false
+        panel.center()
+        aboutWindow = panel
+
+        let container = NSView(frame: panel.contentRect(forFrameRect: panel.frame))
+        container.translatesAutoresizingMaskIntoConstraints = false
+        panel.contentView = container
+
+        var top: NSLayoutYAxisAnchor
+        if let icon = NSApp.applicationIconImage {
+            let imageView = NSImageView(image: icon)
+            imageView.translatesAutoresizingMaskIntoConstraints = false
+            imageView.imageScaling = .scaleProportionallyUpOrDown
+            container.addSubview(imageView)
+            NSLayoutConstraint.activate([
+                imageView.topAnchor.constraint(equalTo: container.topAnchor, constant: 16),
+                imageView.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+                imageView.widthAnchor.constraint(equalToConstant: 96),
+                imageView.heightAnchor.constraint(equalToConstant: 96),
+            ])
+            top = imageView.bottomAnchor
+        } else {
+            top = container.topAnchor
+        }
+
+        let scroll = NSScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .noBorder
+        scroll.drawsBackground = false
+        container.addSubview(scroll)
+
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 420, height: 540))
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.drawsBackground = false
+        textView.textContainerInset = NSSize(width: 10, height: 4)
+        textView.textStorage?.setAttributedString(credits())
+        textView.minSize = NSSize(width: 0, height: 0)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
+        scroll.documentView = textView
+
+        let closeButton = NSButton(title: "Close", target: self, action: #selector(closeAbout(_:)))
+        closeButton.bezelStyle = .rounded
+        closeButton.keyEquivalent = "\r"
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(closeButton)
+
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: top, constant: 12),
+            scroll.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            scroll.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+            scroll.bottomAnchor.constraint(equalTo: closeButton.topAnchor, constant: -12),
+            closeButton.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -16),
+            closeButton.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            closeButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 88),
+        ])
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func closeAbout(_ sender: Any?) {
+        aboutWindow?.close()
     }
 
 }

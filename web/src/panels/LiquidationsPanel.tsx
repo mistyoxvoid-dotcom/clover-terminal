@@ -141,7 +141,7 @@ export function LiquidationsPanel(props: { panel: LiquidationsPanelState }) {
         fallback={
           <div class="note" classList={{ warn: statsError() }}>
             {untracked()
-              ? tlf('The server keeps 24 hours for {0}. {1} streams live below; add it to TRADOOR_LIQUIDATIONS to keep its totals.', untracked()!.join(', ') || tl('no ticker'), ticker())
+              ? tlf('The server keeps 24 hours for {0}. {1} streams live below; add it to the server’s kept tickers to keep its totals.', untracked()!.join(', ') || tl('no ticker'), ticker())
               : statsError()
                 ? tl('▲ The server is not reachable, so there are no totals. The tape below still streams.')
                 : tl('Loading totals…')}

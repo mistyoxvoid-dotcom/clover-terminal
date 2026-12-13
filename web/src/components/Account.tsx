@@ -425,7 +425,7 @@ export function AccountCard(props: { onSignedIn?: () => void }) {
                   {s().local
                     ? s().local?.password
                       ? tl('Local mode: every browser that enters this server’s password once is signed in to this account. Lost a device? Sign out everywhere here.')
-                      : tl('Local mode: every browser on the machine this server runs on signs in to this account by itself. Other devices are refused until TRADOOR_LOCAL_PASSWORD is set on the server.')
+                      : tl('Local mode: every browser on the machine this server runs on signs in to this account by itself. Other devices are refused until a local password is set on the server.')
                     : tl('Sign in on any other browser or device to have the same drawings, journal, layout, watchlists and alerts there. Lost a phone? Sign out everywhere here, or send /signout to the bot in Telegram.')}
                 </p>
               </div>

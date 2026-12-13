@@ -53,7 +53,7 @@ function Screen(props: { first: Answer }) {
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px', padding: '14px' }}>
           <Show
             when={props.first.password}
-            fallback={<p class="note">{tl('It lets in the machine it runs on only. To open it from this device, set TRADOOR_LOCAL_PASSWORD on the server, restart it, and load this page again.')}</p>}
+            fallback={<p class="note">{tl('It lets in the machine it runs on only. To open it from this device, set a local password on the server, restart it, and load this page again.')}</p>}
           >
             <p class="note">{tl('Enter the server’s password once: this browser then stays signed in to its account, with the same journal, layouts, scripts and alerts as every other device.')}</p>
             <input ref={(el) => queueMicrotask(() => (input = el).focus())} type="password" autocomplete="current-password" placeholder={tl('Password')} aria-label={tl('Password')} />

@@ -26,7 +26,7 @@ use crate::js::{candles, columns, get, obj, opt, set, with_taker};
 
 #[wasm_bindgen(start)]
 pub fn start() {
-    std::panic::set_hook(Box::new(|info| web_sys::console::error_1(&JsValue::from_str(&format!("tradoor engine panic: {info}")))));
+    std::panic::set_hook(Box::new(|info| web_sys::console::error_1(&JsValue::from_str(&format!("Clover Terminal engine panic: {info}")))));
 }
 
 fn timeframe(tf: &str) -> Result<ChartTimeframe, JsValue> {

@@ -37,12 +37,20 @@ else
   echo "already built"
 fi
 
-step "Rust server and recorder"
-if [ ! -x target/release/tradoor-server ] || [ ! -x target/release/tradoor-recorder ]; then
+step "Rust server and recorder (universal)"
+# Both architectures, joined with lipo: Apple silicon and Intel.
+if [ ! -x target/release/tradoor-server ] || [ ! -x target/release/tradoor-recorder ] \
+   || [ ! -x target/x86_64-apple-darwin/release/tradoor-server ]; then
   cargo build --release -p tradoor-server -p tradoor-recorder
+  rustup target add x86_64-apple-darwin >/dev/null 2>&1 || true
+  cargo build --release --target x86_64-apple-darwin -p tradoor-server -p tradoor-recorder
 else
   echo "already built"
 fi
+mkdir -p target/universal
+for tool in tradoor-server tradoor-recorder; do
+  lipo -create "target/release/$tool" "target/x86_64-apple-darwin/release/$tool" -output "target/universal/$tool"
+done
 
 step "Web app"
 if [ ! -f web/dist/index.html ]; then
@@ -62,15 +70,20 @@ step "Native app bundle"
 rm -rf "$APP" "$DMG"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/bin" "$APP/Contents/Resources/web"
 
-swiftc -O -swift-version 5 \
-  -target "$(uname -m)-apple-macos13.0" \
-  -framework Cocoa -framework WebKit \
-  -o "$APP/Contents/MacOS/Clover" \
-  macos/Sources/main.swift macos/Sources/AppDelegate.swift macos/Sources/Supervisor.swift
+# The app itself, for both architectures, joined with lipo.
+for arch in arm64 x86_64; do
+  swiftc -O -swift-version 5 \
+    -target "$arch-apple-macos13.0" \
+    -framework Cocoa -framework WebKit \
+    -o "$OUT/Clover-$arch" \
+    macos/Sources/main.swift macos/Sources/AppDelegate.swift macos/Sources/Supervisor.swift
+done
+lipo -create "$OUT/Clover-arm64" "$OUT/Clover-x86_64" -output "$APP/Contents/MacOS/Clover"
+rm -f "$OUT/Clover-arm64" "$OUT/Clover-x86_64"
 
 cp macos/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist" >/dev/null 2>&1 || true
-cp target/release/tradoor-server target/release/tradoor-recorder "$APP/Contents/Resources/bin/"
+cp target/universal/tradoor-server target/universal/tradoor-recorder "$APP/Contents/Resources/bin/"
 cp -R web/dist/. "$APP/Contents/Resources/web/"
 # The database the app starts itself. Make the paths relative to the app again
 # after the copy, in case the vendor folder was made at a different place.

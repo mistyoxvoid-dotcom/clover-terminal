@@ -89,7 +89,7 @@ export async function titled({ picture, px }: { picture: ImageBitmap; px: number
     }
     top += heights[i]!;
   });
-  // The owl, where the live chart has it (the engine leaves it out of the picture), and the name beside it.
+  // The mark, where the live chart has it (the engine leaves it out of the picture), and the name beside it.
   ctx.globalAlpha = 1;
   if (mark && title.mark) signed(ctx, mark, title.mark.x, title.mark.y, family, text);
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('the picture was not made'))), 'image/png'));
@@ -99,14 +99,14 @@ export async function titled({ picture, px }: { picture: ImageBitmap; px: number
 const [BIG, SMALL] = [11.5, 7.5];
 
 /**
- * The owl in the 34px box the live chart gives it, and CLOVER TERMINAL to its
+ * The mark in the 34px box the live chart gives it, and CLOVER TERMINAL to its
  * right as the top bar writes it: the name bold, TERMINAL spread under it to
- * the same width, the two centred on the owl.
+ * the same width, the two centred on the mark.
  */
-function signed(ctx: CanvasRenderingContext2D, owl: HTMLImageElement, x: number, y: number, family: string, color: string): void {
+function signed(ctx: CanvasRenderingContext2D, mark: HTMLImageElement, x: number, y: number, family: string, color: string): void {
   const [w, h] = [34, 34 * (1820 / 2320)];
   const middle = y + 17;
-  ctx.drawImage(owl, x, middle - h / 2, w, h);
+  ctx.drawImage(mark, x, middle - h / 2, w, h);
   const left = x + w + 6;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';

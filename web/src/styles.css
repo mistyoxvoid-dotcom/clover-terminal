@@ -1387,14 +1387,14 @@ table.venues tr.off td { color: var(--dim); }
 .held-alerts .short { display: none; }
 @media (max-width: 760px) { .held-alerts .long { display: none; } .held-alerts .short { display: inline; } }
 .alerts-btn .al-badge { position: absolute; top: 1px; right: -2px; margin: 0; }
-/* The clover owl over a live chart (components/ChartMark): it plays now and then, and opens the rewards. */
+/* Clover's mark over a live chart (components/ChartMark): a still picture, which opens nothing. */
 .chart-mark { position: absolute; z-index: 5; display: block; width: 34px; height: 34px; padding: 0; border: 0; background: none; pointer-events: none; }
-/* Perched, the logo across the box; in flight, one frame of the sprite (four side by side) in its
-   place, its face on the logo's face; the raised wings and the downstroke reach past the box. */
+/* The mark laid across the box. The layer beside it stays for where the engine placed a second
+   picture, which this build does not draw. */
 .chart-mark .fly { position: absolute; inset: 0; pointer-events: none; transition: filter 0.15s; }
 .chart-mark .perch { position: absolute; left: 0; top: 10.7%; width: 100%; height: auto; }
-/* A phone's chart is small: the owl a little smaller too, kept on the same corner — the engine
-   places it for 34px, so the 4px it lost go on top, and its foot stays 12px above the axis. */
+/* A phone's chart is small: the mark a little smaller too, kept on the same corner — the engine
+   places it for 34px, so the 4px it lost go on top, and its base stays 12px above the axis. */
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .chart-mark { width: 30px; height: 30px; transform: translateY(4px); }
 }

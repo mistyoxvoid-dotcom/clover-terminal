@@ -358,7 +358,7 @@ async fn identify_once(doh: &Doh, token: &str) -> anyhow::Result<String> {
         let event: Value = serde_json::from_str(&text)?;
         match event["op"].as_i64() {
             Some(10) if !identified => {
-                let hello = json!({ "op": 2, "d": { "token": token, "intents": 0, "properties": { "os": "linux", "browser": "tradoor", "device": "tradoor" } } });
+                let hello = json!({ "op": 2, "d": { "token": token, "intents": 0, "properties": { "os": "linux", "browser": "clover", "device": "clover" } } });
                 ws.send(Message::Text(hello.to_string().into())).await?;
                 identified = true;
             }

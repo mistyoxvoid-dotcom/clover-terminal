@@ -15,7 +15,7 @@ use crate::api::{owner, ApiError, ApiResult, AppState};
 /// A username's length, in characters.
 const LENGTH: std::ops::RangeInclusive<usize> = 3..=20;
 /// Names no account may take, wherever they fall in it and whatever the capitals: tradoor's own, and its moderator's.
-const NOT_YOURS: [&str; 7] = ["tradoor", "admin", "moderator", "official", "support", "staff", "telegram"];
+const NOT_YOURS: [&str; 7] = ["clover", "admin", "moderator", "official", "support", "staff", "telegram"];
 
 /// A username as it is kept, or why it cannot be one.
 pub fn checked(raw: &str) -> Result<String, String> {
@@ -98,7 +98,7 @@ mod tests {
         assert!(checked("Ström").is_err(), "letters a to z only: none that look like another's");
         assert!(checked("frost fox").is_err() && checked("a.b").is_err() && checked("<b>x</b>").is_err());
         assert!(checked("_lead").is_err() && checked("4you").is_err());
-        for taken in ["tradoor", "Tradoor_Team", "t_r_a_d_o_o_r", "TheAdmin", "Moderator1", "official", "tg_support"] {
+        for taken in ["clover", "Clover_Team", "c_l_o_v_e_r", "TheAdmin", "Moderator1", "official", "tg_support"] {
             assert!(checked(taken).is_err(), "{taken}");
         }
     }

@@ -70,7 +70,7 @@ pub(crate) mod trades {
 
     /// One frame names every market; the ticket is any name.
     pub fn subscribe(_: Venue, symbols: &[String]) -> Vec<String> {
-        vec![format!("[{{\"ticket\":\"tradoor\"}},{{\"type\":\"trade\",\"codes\":[{}]}},{{\"format\":\"SIMPLE\"}}]", quoted(symbols))]
+        vec![format!("[{{\"ticket\":\"clover\"}},{{\"type\":\"trade\",\"codes\":[{}]}},{{\"format\":\"SIMPLE\"}}]", quoted(symbols))]
     }
 
     /// A socket quiet for two minutes is closed; the text `PING` is answered.
@@ -111,7 +111,7 @@ mod tests {
         let mut out = Vec::new();
         (TRADES.read)(Venue::UpbitSpot, &frame, &mut out);
         assert_eq!(out, [Print { symbol: "KRW-BTC", price: 64180000.0, qty: 0.00155777, buy: true, at: 1796727562757 }]);
-        assert_eq!((TRADES.subscribe)(Venue::UpbitSpot, &["KRW-BTC".into()]), [r#"[{"ticket":"tradoor"},{"type":"trade","codes":["KRW-BTC"]},{"format":"SIMPLE"}]"#]);
+        assert_eq!((TRADES.subscribe)(Venue::UpbitSpot, &["KRW-BTC".into()]), [r#"[{"ticket":"clover"},{"type":"trade","codes":["KRW-BTC"]},{"format":"SIMPLE"}]"#]);
     }
 }
 

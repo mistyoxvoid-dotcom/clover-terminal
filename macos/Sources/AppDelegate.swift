@@ -265,6 +265,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         main.addItem(appItem)
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About Clover Terminal", action: #selector(showAbout(_:)), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: "Source Code", action: #selector(showSource(_:)), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: "Licenses", action: #selector(showLicenses(_:)), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide Clover Terminal", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
@@ -319,6 +321,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let helpItem = NSMenuItem()
         main.addItem(helpItem)
         let helpMenu = NSMenu(title: "Help")
+        helpMenu.addItem(withTitle: "Source Code", action: #selector(showSource(_:)), keyEquivalent: "").target = self
+        helpMenu.addItem(withTitle: "Licenses and Notices", action: #selector(showLicenses(_:)), keyEquivalent: "").target = self
         helpMenu.addItem(withTitle: "About and Credits", action: #selector(showAbout(_:)), keyEquivalent: "").target = self
         helpItem.submenu = helpMenu
         NSApp.helpMenu = helpMenu
@@ -363,7 +367,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         add("Copyright the PostgreSQL Global Development Group", small)
         add("and contributors, under the PostgreSQL License.", small)
         add("")
+        add("Source code and license texts: App menu → Source Code,", small)
+        add("and App menu → Licenses.", small)
         return text
+    }
+
+    private func openResource(_ path: String) {
+        guard let resources = Bundle.main.resourceURL else { return }
+        let url = resources.appendingPathComponent(path)
+        if FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.open(url)
+        } else {
+            let alert = NSAlert()
+            alert.messageText = "The file is missing from this copy"
+            alert.informativeText = path
+            alert.runModal()
+        }
+    }
+
+    @objc private func showSource(_ sender: Any?) {
+        openResource("SOURCE.txt")
+    }
+
+    @objc private func showLicenses(_ sender: Any?) {
+        openResource("licenses")
     }
 
     @objc private func showAbout(_ sender: Any?) {

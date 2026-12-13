@@ -1,0 +1,37 @@
+Clover Terminal — licenses and notices
+=====================================
+
+Clover Terminal is a native macOS build of Tradoor Terminal. It contains the
+following parts.
+
+1. Tradoor Terminal, and this build's changes to it
+   Copyright their authors, including rsalianto.
+   License: GNU Affero General Public License, version 3.
+   The full text is in AGPL-3.0.txt in this folder. The repository's LICENSE
+   file is unchanged.
+
+   Files changed by Clover Terminal are marked in their header with
+   "MODIFIED by Clover Terminal". The complete corresponding source is
+   described in SOURCE.txt, in the app's Resources folder.
+
+2. PostgreSQL 18
+   Copyright (c) 1996-2025, PostgreSQL Global Development Group
+   Copyright (c) 1994, The Regents of the University of California
+   License: the PostgreSQL License. Its text is in PostgreSQL.txt.
+
+3. Rust components (tradoor-server, tradoor-recorder, the chart engine, Frost
+   Script). Each crate keeps its own license, as given in its Cargo.toml and in
+   the Cargo.lock of the source: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause,
+   ISC, Unicode-3.0 and Zlib, among others. The full texts are in each crate's
+   repository, and in the source tree under ~/.cargo after a build.
+
+4. Web front-end components. The page's dependencies are listed in the source
+   tree's web/deno.json and its lock file; each keeps its own license (MIT and
+   ISC for most, Apache-2.0 for some).
+
+5. Apple frameworks (Cocoa, WebKit). Part of macOS, under Apple's own terms.
+
+The exchange names and marks shown by the app belong to those exchanges. The
+app only reads their public market data.
+
+There is no warranty for this program, to the extent permitted by law.

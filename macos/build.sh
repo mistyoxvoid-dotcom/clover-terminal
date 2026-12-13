@@ -84,6 +84,16 @@ for file in "$APP/Contents/Resources/pgsql/bin/"* "$APP/Contents/Resources/pgsql
   done
 done
 
+step "Licenses, notices and source"
+LICENSES="$APP/Contents/Resources/licenses"
+mkdir -p "$LICENSES"
+cp LICENSE "$LICENSES/AGPL-3.0.txt"
+cp macos/licenses/PostgreSQL.txt "$LICENSES/PostgreSQL.txt" 2>/dev/null || cp macos/vendor/pgsql/COPYRIGHT "$LICENSES/PostgreSQL.txt"
+cp macos/licenses/NOTICES.txt "$LICENSES/NOTICES.txt"
+cp macos/SOURCE.txt "$APP/Contents/Resources/SOURCE.txt"
+# The same set goes in the disk image, beside the app.
+ls "$LICENSES"
+
 step "Icon"
 ICONSET="$(mktemp -d)/AppIcon.iconset"
 mkdir -p "$ICONSET"
@@ -124,6 +134,8 @@ STAGE="$STAGE_ROOT/Clover Terminal"
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/Clover Terminal.app"
 ln -s /Applications "$STAGE/Applications"
+cp -R "$LICENSES" "$STAGE/Licenses"
+cp macos/SOURCE.txt "$STAGE/SOURCE.txt"
 cat > "$STAGE/Install Clover Terminal.txt" <<'TXT'
 Clover Terminal
 
@@ -144,6 +156,7 @@ or anything else.
 Clover Terminal keeps your data in:
   ~/Library/Application Support/tradoor
 
+Licenses are in Licenses/, and SOURCE.txt says where the source code is.
 TXT
 
 hdiutil create -volname "Clover Terminal" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null

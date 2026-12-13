@@ -13,6 +13,13 @@
 # sign for other Macs. Without it the app is signed ad-hoc, which runs on this
 # Mac only (Gatekeeper blocks it after a download).
 #
+# Notarization: needs a Developer ID signature too. It is skipped unless one
+# set of variables is present:
+#   NOTARY_PROFILE=clover   (made by: xcrun notarytool store-credentials clover)
+# or
+#   APPLE_ID=you@example.com APPLE_TEAM_ID=TEAMID APPLE_APP_PASSWORD=app-password
+# With them the image is sent to Apple, waited on, stapled and checked, so it
+# opens on a friend's Mac with no warning.
 #
 # Needs Xcode's command line tools, Rust with wasm32-unknown-unknown,
 # wasm-bindgen-cli 0.2.128 and Deno 2. No PostgreSQL installation is needed:
@@ -185,6 +192,31 @@ if hdiutil verify "$DMG" >/dev/null 2>&1; then
   echo "disk image is valid"
 else
   echo "warning: disk image check failed"
+fi
+
+step "Notarization"
+# Apple checks the image and returns a ticket; without one Gatekeeper warns on
+# another Mac. Set the variables described at the top and this runs by itself.
+NOTARY_ARGS=()
+if [ -n "${NOTARY_PROFILE:-}" ]; then
+  NOTARY_ARGS=(--keychain-profile "$NOTARY_PROFILE")
+elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ]; then
+  NOTARY_ARGS=(--apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD")
+fi
+if [ ${#NOTARY_ARGS[@]} -eq 0 ]; then
+  echo "skipped: set NOTARY_PROFILE, or APPLE_ID + APPLE_TEAM_ID + APPLE_APP_PASSWORD"
+elif [ -z "$SIGN_IDENTITY" ]; then
+  echo "skipped: notarization needs a Developer ID signature; set CODESIGN_IDENTITY"
+else
+  echo "submitting $(basename "$DMG"); Apple usually answers in a few minutes…"
+  xcrun notarytool submit "$DMG" "${NOTARY_ARGS[@]}" --wait
+  xcrun stapler staple "$DMG"
+  xcrun stapler validate "$DMG"
+  if spctl -a -vv -t open --context context:primary-signature "$DMG" >/dev/null 2>&1; then
+    echo "notarized: the disk image opens with no warning"
+  else
+    echo "warning: the image is notarized but Gatekeeper still refuses it"
+  fi
 fi
 
 printf '\nBuilt %s\n' "$APP"

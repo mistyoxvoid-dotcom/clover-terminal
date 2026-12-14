@@ -32,6 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var focusedPriceText = ""
     /// True while the window is hidden by the global hotkey (feature 5).
     private var hiddenByHotkey = false
+    /// True only during our own orderOut calls. AppKit asks whether the
+    /// app should terminate during that call even though the user asked
+    /// for no quit; applicationShouldTerminate uses this to tell that
+    /// automatic ask apart from a real Cmd+Q while hidden.
+    private var hideInProgress = false
     private var priceTimer: Timer?
 
     // MARK: - Lifecycle
@@ -107,7 +112,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 // Same rule as the hotkey: hiding must not quit the app
                 // when keep-running is off, or Show has nothing to show.
                 self.hiddenByHotkey = true
+                self.hideInProgress = true
                 self.window.orderOut(nil)
+                self.hideInProgress = false
             } else {
                 self.hiddenByHotkey = false
                 self.window.makeKeyAndOrderFront(nil)
@@ -143,9 +150,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         menuBar.refresh()
     }
 
-    /// Quit for real: stop the server children, then terminate. Used by the
-    /// menu bar Quit item while the window is closed.
+    /// Real quit for real: stop the server children, then terminate.
+    /// Works while hidden too (feature 5 fix): clear the hidden flags
+    /// first so applicationShouldTerminate does not treat it as the
+    /// automatic ask from orderOut.
     private func quitApp() {
+        hiddenByHotkey = false
+        hideInProgress = false
         supervisor?.stop()
         NSApp.terminate(nil)
     }
@@ -189,13 +200,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// Hide the window for the hotkey and keep the app from terminating
     /// just because its last visible window went away (feature 5).
     private func hideMainWindowForHotkey() {
-        // Flag first: orderOut can synchronously ask whether the app
-        // should terminate after its last window closed.
+        // Flags first: orderOut synchronously asks whether the app should
+        // terminate after its last window closed. `hideInProgress` tells
+        // that automatic ask apart from a real quit while hidden; the
+        // ask is cancelled, then the flags are released.
         hiddenByHotkey = true
+        hideInProgress = true
         window.orderOut(nil)
-        // applicationShouldTerminateAfterLastWindowClosed reads
-        // hiddenByHotkey: while true the app stays alive (no visible
-        // windows), so the next press can show it again.
+        hideInProgress = false
     }
 
     /// Start asking the page for the focused chart's latest price, so the
@@ -257,12 +269,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
-    /// Real quit (Cmd+Q / menu bar Quit) stops the server children.
-    /// But a plain termination request must not kill the app while it is
-    /// merely hidden by the hotkey (feature 5): orderOut of the last
-    /// visible window asks here too, so while hiddenByHotkey we defer.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if hiddenByHotkey {
+        // The only ask we refuse is the automatic one during our own
+        // orderOut (hideInProgress, just above). Every other ask is a
+        // real quit — Cmd+Q, the menu bar Quit item, or a system
+        // logout/shutdown — even while the window is hidden by the
+        // hotkey, so a hidden app stops its server and ends.
+        if hideInProgress {
             return .terminateCancel
         }
         supervisor?.stop()

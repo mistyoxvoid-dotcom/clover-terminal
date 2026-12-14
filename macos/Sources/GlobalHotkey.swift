@@ -28,7 +28,7 @@ final class GlobalHotkey {
         var keyCode: UInt32
         var modifiers: UInt32
 
-        static let `default` = Combination(keyCode: 8, modifiers: UInt32(controlKey | optionKey)) // Control+Option+C
+        static let `default` = Combination(keyCode: 8, modifiers: 786_432) // Control+Option+C, NSEvent flags
 
         var isValid: Bool {
             // At least one modifier and a real key. Escape (53) is refused
@@ -38,10 +38,10 @@ final class GlobalHotkey {
 
         var display: String {
             var text = ""
-            if modifiers & UInt32(controlKey) != 0 { text += "⌃" }
-            if modifiers & UInt32(optionKey) != 0 { text += "⌥" }
-            if modifiers & UInt32(shiftKey) != 0 { text += "⇧" }
-            if modifiers & UInt32(cmdKey) != 0 { text += "⌘" }
+            if modifiers & (1 << 18) != 0 { text += "⌃" }
+            if modifiers & (1 << 19) != 0 { text += "⌥" }
+            if modifiers & (1 << 20) != 0 { text += "⌘" }
+            if modifiers & (1 << 17) != 0 { text += "⇧" }
             text += Self.keyName(for: keyCode)
             return text
         }
@@ -111,10 +111,37 @@ final class GlobalHotkey {
             default: return "Key \(code)"
             }
         }
+        /// Carbon modifier bits for RegisterEventHotKey. A combination stores
+        /// NSEvent flags; this is the single conversion point.
+        var carbonModifiers: UInt32 { Self.carbonModifiers(fromNS: modifiers) }
+
+        /// NSEvent flags -> Carbon bits (control/option/command/shift).
+        static func carbonModifiers(fromNS raw: UInt32) -> UInt32 {
+            var m: UInt32 = 0
+            if raw & (1 << 18) != 0 { m |= UInt32(controlKey) }
+            if raw & (1 << 19) != 0 { m |= UInt32(optionKey) }
+            if raw & (1 << 20) != 0 { m |= UInt32(cmdKey) }
+            if raw & (1 << 17) != 0 { m |= UInt32(shiftKey) }
+            return m
+        }
+
+        /// Carbon bits -> NSEvent flags (for completeness; the recorder
+        /// always produces NSEvent flags directly).
+        static func nsModifiers(fromCarbon raw: UInt32) -> UInt32 {
+            var m: UInt32 = 0
+            if raw & UInt32(controlKey) != 0 { m |= 1 << 18 }
+            if raw & UInt32(optionKey) != 0 { m |= 1 << 19 }
+            if raw & UInt32(cmdKey) != 0 { m |= 1 << 20 }
+            if raw & UInt32(shiftKey) != 0 { m |= 1 << 17 }
+            return m
+        }
     }
 
     /// The stored combination: the default until the user records one
-    /// (or disables it, which stores enabled=false).
+    /// (or disables it, which stores enabled=false). Modifiers are stored
+    /// as NSEvent-style flags (what the recorder sees), never as Carbon
+    /// bits: the recorder and `display` both read NSEvent flags, and the
+    /// one conversion to Carbon happens at registration.
     static var stored: Combination? {
         if SettingsStore.has(SettingsStore.Key.hotkeyEnabled) {
             guard SettingsStore.bool(SettingsStore.Key.hotkeyEnabled) else { return nil }
@@ -168,7 +195,7 @@ final class GlobalHotkey {
         guard let combo = combination else { return }
         var id = EventHotKeyID(signature: OSType(0x434C5652), id: 1) // 'CLVR'
         let status = RegisterEventHotKey(
-            combo.keyCode, combo.modifiers, id, GetApplicationEventTarget(), 0, &hotKeyRef)
+            combo.keyCode, combo.carbonModifiers, id, GetApplicationEventTarget(), 0, &hotKeyRef)
         if status != noErr {
             hotKeyRef = nil
             onRegistrationFailed?(combo)
@@ -231,13 +258,11 @@ final class HotkeyRecorderField: NSTextField {
             cancelRecording()
             return
         }
-        let raw = event.modifierFlags.rawValue
         var mods: UInt32 = 0
-        if event.modifierFlags.contains(.control) { mods |= UInt32(controlKey) }
-        if event.modifierFlags.contains(.option) { mods |= UInt32(optionKey) }
-        if event.modifierFlags.contains(.shift) { mods |= UInt32(shiftKey) }
-        if event.modifierFlags.contains(.command) { mods |= UInt32(cmdKey) }
-        _ = raw
+        if event.modifierFlags.contains(.control) { mods |= 1 << 18 }
+        if event.modifierFlags.contains(.option) { mods |= 1 << 19 }
+        if event.modifierFlags.contains(.shift) { mods |= 1 << 17 }
+        if event.modifierFlags.contains(.command) { mods |= 1 << 20 }
         // Bare modifier presses (keyCode of a modifier itself) are ignored.
         let modifierKeys: [UInt16] = [UInt16(kVK_Control), UInt16(kVK_Option), UInt16(kVK_Shift), UInt16(kVK_Command),
                                       UInt16(kVK_RightControl), UInt16(kVK_RightOption), UInt16(kVK_RightShift), UInt16(kVK_RightCommand)]

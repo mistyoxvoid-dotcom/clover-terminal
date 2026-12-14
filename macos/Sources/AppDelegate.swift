@@ -1,7 +1,7 @@
 import Cocoa
 import WebKit
 
-/* MODIFIED by Clover Terminal: app menu, Preferences, notification bridge. */
+/* MODIFIED by Clover Terminal: app menu, Preferences, notification bridge, menu bar/dock badge. */
 
 /// One native window. Inside it, the Clover Terminal app: a SolidJS page drawn by
 /// a Rust/WebAssembly chart engine, given by the server this app starts on
@@ -19,14 +19,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var aboutWindow: NSWindow?
     private let notifier = AlertNotifier()
     private let preferences = PreferencesWindow()
+    private let menuBar = MenuBarController()
     private var unseenCount = 0
+    /// The bundled server answered its health check (for the menu bar).
+    private var serverHealthy = false
+    /// The page reported the focused chart's latest price (feature 2 option).
+    private var focusedPriceText = ""
+    private var priceTimer: Timer?
 
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
         buildWindow()
+        unseenCount = SettingsStore.int(SettingsStore.Key.unseenAlerts)
         wireNotifier()
+        wireMenuBar()
+        menuBar.install()
+        updateDockBadge()
         start()
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -37,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             guard let self else { return }
             self.unseenCount = SettingsStore.int(SettingsStore.Key.unseenAlerts)
             self.updateDockBadge()
+            self.menuBar.setUnseen(self.unseenCount)
         }
         notifier.onOpenAlerts = { [weak self] in
             self?.bringForwardAndOpenAlerts()
@@ -45,9 +56,85 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             guard let self else { return }
             self.unseenCount = n
             self.updateDockBadge()
+            self.menuBar.setUnseen(n)
         }
         preferences.sendTestNotification = { [weak self] in
             self?.notifier.sendTest()
+        }
+        preferences.onFeature2SettingsChanged = { [weak self] in
+            guard let self else { return }
+            self.applyMenuBarSettings()
+        }
+    }
+
+    /// Menu bar wiring (feature 2). The callbacks hop to the main queue
+    /// where the controllers expect them.
+    private func wireMenuBar() {
+        menuBar.onToggleWindow = { [weak self] in
+            guard let self else { return }
+            if self.window.isVisible {
+                self.window.orderOut(nil)
+            } else {
+                self.window.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            self.menuBar.refresh()
+        }
+        menuBar.onOpenAlerts = { [weak self] in
+            self?.bringForwardAndOpenAlerts()
+        }
+        menuBar.onPreferences = { [weak self] in
+            self?.showPreferences(nil)
+        }
+        menuBar.onQuit = { [weak self] in
+            self?.quitApp()
+        }
+        menuBar.isWindowVisible = { [weak self] in self?.window.isVisible ?? true }
+        menuBar.isServerRunning = { [weak self] in self?.serverHealthy ?? false }
+        menuBar.latestPriceText = { [weak self] in
+            guard let self, !self.focusedPriceText.isEmpty else { return nil }
+            return self.focusedPriceText
+        }
+        menuBar.serverRunning = serverHealthy
+    }
+
+    /// Apply the menu-bar preferences right away (show/hide, price, keep-running).
+    private func applyMenuBarSettings() {
+        if SettingsStore.menuBarItemVisible {
+            menuBar.install()
+        } else {
+            menuBar.remove()
+        }
+        menuBar.refresh()
+    }
+
+    /// Quit for real: stop the server children, then terminate. Used by the
+    /// menu bar Quit item while the window is closed.
+    private func quitApp() {
+        supervisor?.stop()
+        NSApp.terminate(nil)
+    }
+
+    /// Start asking the page for the focused chart's latest price, so the
+    /// menu bar price option has text to show. Cheap: one short query every
+    /// 5 seconds, only while the option is on.
+    private func startPricePollingIfNeeded() {
+        guard priceTimer == nil else { return }
+        priceTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            guard SettingsStore.bool(SettingsStore.Key.showMenuBarPrice) else { return }
+            self.webView.evaluateJavaScript(
+                "window.__cloverPrice || ''",
+                completionHandler: { result, _ in
+                    if let text = result as? String {
+                        DispatchQueue.main.async {
+                            if text != self.focusedPriceText {
+                                self.focusedPriceText = text
+                                self.menuBar.refresh()
+                            }
+                        }
+                    }
+                })
         }
     }
 
@@ -57,17 +144,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     /// Bring the window forward, and ask the web page to switch its alerts
-    /// panel to the Log tab (the page reads the window name).
+    /// panel to the Log tab (the page reads the window name). Opening the
+    /// Log counts as viewing the alerts, so the badge clears (feature 2).
     private func bringForwardAndOpenAlerts() {
         if !window.isVisible {
             window.makeKeyAndOrderFront(nil)
         }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        unseenCount = 0
+        updateDockBadge()
+        menuBar.setUnseen(0)
+        notifier.markAllSeen()
         webView.evaluateJavaScript("window.name = 'clover-open-alerts-log'; window.dispatchEvent(new Event('clover-open-alerts-log'));", completionHandler: nil)
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Closing the window is the app's normal end, unless the user chose
+    /// "Keep running in menu bar when the window is closed" (feature 2).
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !SettingsStore.bool(SettingsStore.Key.keepRunningInMenuBar)
+    }
+
+    /// With keep-running on, a closed window still leaves the app alive in
+    /// the menu bar; make sure the item is there to come back from.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if SettingsStore.menuBarItemVisible, !menuBar.isInstalled {
+            menuBar.install()
+        }
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         supervisor?.stop()
@@ -88,12 +192,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 },
                 ready: { [weak self] url in
                     guard let self else { return }
+                    self.serverHealthy = true
+                    self.menuBar.serverRunning = true
+                    self.startPricePollingIfNeeded()
                     self.spinner.stopAnimation(nil)
                     var request = URLRequest(url: url)
                     request.cachePolicy = .reloadIgnoringLocalCacheData
                     self.webView.load(request)
                 },
                 failed: { [weak self] error in
+                    self?.serverHealthy = false
+                    self?.menuBar.serverRunning = false
                     self?.show(error: error)
                 }
             )

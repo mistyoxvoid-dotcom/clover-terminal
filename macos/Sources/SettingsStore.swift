@@ -33,6 +33,13 @@ enum SettingsStore {
         static let unseenAlerts = "clover.unseenAlerts"
         /// The newest log line counted as unseen.
         static let lastCountedLogId = "clover.lastCountedLogId"
+        /// Show the menu bar item. Default on; the user can hide it.
+        static let showMenuBarItem = "clover.showMenuBarItem"
+        /// Keep running (server + menu bar) when the window is closed.
+        /// Default off: closing the window quits, as before.
+        static let keepRunningInMenuBar = "clover.keepRunningInMenuBar"
+        /// Show latest focused-chart price in the menu bar (off by default).
+        static let showMenuBarPrice = "clover.showMenuBarPrice"
     }
 
     static var defaults: UserDefaults { .standard }
@@ -41,4 +48,14 @@ enum SettingsStore {
     static func set(_ value: Bool, _ key: String) { defaults.set(value, forKey: key) }
     static func int(_ key: String) -> Int { defaults.integer(forKey: key) }
     static func set(_ value: Int, _ key: String) { defaults.set(value, forKey: key) }
+    static func string(_ key: String) -> String? { defaults.string(forKey: key) }
+    static func set(_ value: String, _ key: String) { defaults.set(value, forKey: key) }
+
+    /// Whether a key was ever set (for a toggle that defaults on).
+    static func has(_ key: String) -> Bool { defaults.object(forKey: key) != nil }
+
+    /// Menu bar item visibility: on unless the user turned it off.
+    static var menuBarItemVisible: Bool {
+        has(Key.showMenuBarItem) ? bool(Key.showMenuBarItem) : true
+    }
 }

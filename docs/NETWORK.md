@@ -10,6 +10,10 @@ No new outbound connection. A notification is shown by macOS itself through
 `UNUserNotificationCenter`; nothing leaves the machine. The web page talks
 to the app shell inside the same process (WKScriptMessageHandler).
 
+## Menu bar and Dock badge (feature 2)
+
+No new outbound connection. The badge is a local Dock label.
+
 ## Auto-update (feature 4, later)
 
 When Sparkle is added, the app will fetch an appcast from a single feed

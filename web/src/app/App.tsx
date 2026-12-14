@@ -571,6 +571,9 @@ export function App() {
       // A dot first while this tab holds alerts no server weighs: closing it stops them.
       const held = pageOnlyAlerts() > 0 ? '● ' : '';
       document.title = held + (chart ? tabTitle(marketOf(chart), lastPrice(chart.id)) : pageTitle);
+      // MODIFIED by Clover Terminal: the same text, for the menu bar price
+      // option. The shell polls it; nothing here reads it but the title.
+      (window as unknown as { __cloverPrice?: string }).__cloverPrice = chart ? tabTitle(marketOf(chart), lastPrice(chart.id)) : '';
     });
   }
   onMount(() => {

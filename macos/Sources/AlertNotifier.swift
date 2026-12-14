@@ -29,6 +29,15 @@ import WebKit
 /// turns those messages into notifications and into the unseen count that
 /// feature 2 shows in the Dock.
 ///
+/// Unseen count (feature 2): the shell counts firings itself with a log-id
+/// watermark (`clover.lastCountedLogId`), instead of trusting the page's
+/// `seen` timestamp. The page marks the log seen by time, and a firing whose
+/// server time is not newer than that mark would vanish from the count.
+/// The shell adds one for each new firing it is told about and clears the
+/// count when the page says the Log was opened and read (`markRead`), or
+/// when the app comes to the front and alerts are viewed. Stored ids make
+/// a restart show no duplicates and no phantom badge.
+///
 /// De-duplication: the page's `announce()` and the log line it then writes
 /// are the same firing, so the log id is the key. A firing the page
 /// announced carries its log id in the follow-up message; a log line that
@@ -119,7 +128,18 @@ final class AlertNotifier: NSObject, WKScriptMessageHandler, UNUserNotificationC
                 let id = int(line["id"])
                 guard id > newest else { continue }
                 newest = max(newest, id)
-                if announced.contains(id) { continue }
+                if announced.contains(id) {
+                    // The page announced this firing itself. Count it once
+                    // here by its log id, so the badge does not depend on
+                    // the page's seen-by-time count (see header).
+                    if id > SettingsStore.int(SettingsStore.Key.lastCountedLogId) {
+                        SettingsStore.set(id, SettingsStore.Key.lastCountedLogId)
+                        let n = SettingsStore.int(SettingsStore.Key.unseenAlerts) + 1
+                        SettingsStore.set(n, SettingsStore.Key.unseenAlerts)
+                        DispatchQueue.main.async { [weak self] in self?.onBadge?(n) }
+                    }
+                    continue
+                }
                 let fired = Fired(
                     alertId: int(line["alertId"]),
                     logId: id,
@@ -132,12 +152,20 @@ final class AlertNotifier: NSObject, WKScriptMessageHandler, UNUserNotificationC
             }
             SettingsStore.set(newest, SettingsStore.Key.lastBridgedLogId)
         case "unread":
-            // The page's own "not looked at yet" count (its Log tab badge),
-            // reported so the Dock badge follows the page exactly.
+            // The page's own "not looked at yet" count. Kept for the page's
+            // Log badge, but the Dock/menu count is owned by the shell
+            // (see the header): a page count of 0 must not erase a firing
+            // the shell just counted. Only a higher count raises it.
             let n = int(dict["count"])
-            SettingsStore.set(n, SettingsStore.Key.unseenAlerts)
-            DispatchQueue.main.async { [weak self] in self?.onBadge?(n) }
+            let current = SettingsStore.int(SettingsStore.Key.unseenAlerts)
+            if n > current {
+                SettingsStore.set(n, SettingsStore.Key.unseenAlerts)
+                DispatchQueue.main.async { [weak self] in self?.onBadge?(n) }
+            }
         case "markRead":
+            // The page opened its Log and read it: clear the shell count
+            // (feature 2). The watermark is untouched.
+            SettingsStore.set(SettingsStore.int(SettingsStore.Key.lastBridgedLogId), SettingsStore.Key.lastCountedLogId)
             SettingsStore.set(0, SettingsStore.Key.unseenAlerts)
             DispatchQueue.main.async { [weak self] in self?.onBadge?(0) }
         default:
@@ -152,10 +180,29 @@ final class AlertNotifier: NSObject, WKScriptMessageHandler, UNUserNotificationC
                 let last = SettingsStore.int(SettingsStore.Key.lastNotifiedLogId)
                 guard logId > last else { return }
                 SettingsStore.set(logId, SettingsStore.Key.lastNotifiedLogId)
+                // Count this firing as unseen (feature 2). Announced-by-page
+                // firings carry no log id here and were counted by the log
+                // batch that followed; fire-and-count stays in lockstep.
+                if logId > SettingsStore.int(SettingsStore.Key.lastCountedLogId) {
+                    SettingsStore.set(logId, SettingsStore.Key.lastCountedLogId)
+                    let n = SettingsStore.int(SettingsStore.Key.unseenAlerts) + 1
+                    SettingsStore.set(n, SettingsStore.Key.unseenAlerts)
+                    DispatchQueue.main.async { self.onBadge?(n) }
+                }
             }
             self.post(fired, announced: announced)
             DispatchQueue.main.async { self.onFired?(fired) }
         }
+    }
+
+    /// Clear the unseen count (feature 2): the alerts Log was opened and
+    /// read, or the app was brought forward and alerts were viewed. The
+    /// watermark stays, so old lines are not counted again.
+    func markAllSeen() {
+        queue.async {
+            SettingsStore.set(0, SettingsStore.Key.unseenAlerts)
+        }
+        DispatchQueue.main.async { [weak self] in self?.onBadge?(0) }
     }
 
     // MARK: - Posting

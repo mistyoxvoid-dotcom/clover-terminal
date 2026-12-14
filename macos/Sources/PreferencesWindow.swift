@@ -18,12 +18,14 @@ import AppKit
 import UserNotifications
 
 /// The native Preferences window (Cmd+,). One section per native feature.
-/// Feature 1 owns the Notifications section; later features add theirs.
-/// Settings live in UserDefaults; no secret is ever kept here.
+/// Feature 1 owns Notifications; feature 2 adds Menu Bar & Dock. Settings
+/// live in UserDefaults; no secret is ever kept here.
 final class PreferencesWindow: NSObject {
     private var window: NSWindow?
     /// Run on the main queue when a button asks for a test notice.
     var sendTestNotification: (() -> Void)?
+    /// Called when the user changes menu-bar / keep-running settings.
+    var onFeature2SettingsChanged: (() -> Void)?
 
     func show() {
         if let window {
@@ -102,8 +104,25 @@ final class PreferencesWindow: NSObject {
         askButton.toolTip = "Asks macOS again. If notifications are denied, macOS will not show the prompt again; turn them on in System Settings instead."
         stack.addArrangedSubview(askButton)
 
+        // MARK: - Feature 2: menu bar and Dock (MODIFIED by Clover Terminal)
+        heading("Menu Bar and Dock")
+        body("The Dock badge counts unseen triggered alerts and clears when you open the alerts Log. The menu bar item shows a small clover, the unseen count and whether the server is running.")
+
+        let showMenuItem = NSButton(checkboxWithTitle: "Show the menu bar item", target: self, action: #selector(menuBarToggled(_:)))
+        showMenuItem.state = SettingsStore.menuBarItemVisible ? .on : .off
+        stack.addArrangedSubview(showMenuItem)
+
+        let keepRunning = NSButton(checkboxWithTitle: "Keep running in the menu bar when the window is closed", target: self, action: #selector(keepRunningToggled(_:)))
+        keepRunning.state = SettingsStore.bool(SettingsStore.Key.keepRunningInMenuBar) ? .on : .off
+        keepRunning.toolTip = "When off (the default), closing the window quits Clover Terminal and stops its server. When on, the window closes but the app keeps running in the menu bar."
+        stack.addArrangedSubview(keepRunning)
+
+        let showPrice = NSButton(checkboxWithTitle: "Show the latest focused-chart price in the menu bar", target: self, action: #selector(priceToggled(_:)))
+        showPrice.state = SettingsStore.bool(SettingsStore.Key.showMenuBarPrice) ? .on : .off
+        stack.addArrangedSubview(showPrice)
+
         heading("More settings soon")
-        body("Menu bar, Keychain secrets, auto-update and the global hotkey get their own sections here as they land.")
+        body("Keychain secrets, auto-update and the global hotkey get their own sections here as they land.")
 
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
@@ -122,6 +141,27 @@ final class PreferencesWindow: NSObject {
 
     @objc private func sendTest(_ sender: Any?) {
         sendTestNotification?()
+    }
+
+    // MARK: - Feature 2 toggles (MODIFIED by Clover Terminal)
+
+    @objc private func menuBarToggled(_ sender: NSButton) {
+        // NSButton checkboxes carry their state in `state`; keep it exact.
+        let on = sender.state == .on
+        SettingsStore.set(on, SettingsStore.Key.showMenuBarItem)
+        onFeature2SettingsChanged?()
+    }
+
+    @objc private func keepRunningToggled(_ sender: NSButton) {
+        let on = sender.state == .on
+        SettingsStore.set(on, SettingsStore.Key.keepRunningInMenuBar)
+        onFeature2SettingsChanged?()
+    }
+
+    @objc private func priceToggled(_ sender: NSButton) {
+        let on = sender.state == .on
+        SettingsStore.set(on, SettingsStore.Key.showMenuBarPrice)
+        onFeature2SettingsChanged?()
     }
 
     @objc private func askNow(_ sender: Any?) {

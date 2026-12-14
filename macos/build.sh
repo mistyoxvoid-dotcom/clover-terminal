@@ -100,6 +100,8 @@ cp macos/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist" >/dev/null 2>&1 || true
 cp target/universal/tradoor-server target/universal/tradoor-recorder "$APP/Contents/Resources/bin/"
 cp -R web/dist/. "$APP/Contents/Resources/web/"
+# Menu bar icon (feature 2): a 36px black template clover, drawn once here.
+swift macos/assets/make-menu-icon.swift "$APP/Contents/Resources/menu-icon.png" >/dev/null 2>&1 || echo "warning: menu icon not drawn (will fall back to a text glyph)"
 # The database the app starts itself. Make the paths relative to the app again
 # after the copy, in case the vendor folder was made at a different place.
 ditto macos/vendor/pgsql "$APP/Contents/Resources/pgsql"

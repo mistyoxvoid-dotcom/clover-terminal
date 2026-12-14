@@ -216,7 +216,17 @@ export function CorrelationPanel(props: { panel: CorrelationPanelState }) {
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
-              addSymbol();
+              /* MODIFIED by Clover Terminal: Enter on a pasted list adds every symbol, as a paste does; one symbol goes through addSymbol. */
+              if (/[\s,;]/.test(draft().trim())) setSymbolsFromText(draft());
+              else addSymbol();
+            }
+          }}
+          onPaste={(e) => {
+            /* MODIFIED by Clover Terminal: a paste of several symbols appends them at once. */
+            const pasted = e.clipboardData?.getData('text') ?? '';
+            if (/[\s,;]/.test(pasted.trim()) && pasted.trim().split(/[\s,;]+/).filter(Boolean).length > 1) {
+              e.preventDefault();
+              setSymbolsFromText(pasted);
             }
           }}
           onChange={(e) => {

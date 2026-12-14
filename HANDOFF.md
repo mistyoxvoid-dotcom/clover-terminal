@@ -1,16 +1,18 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Handoff — Clover Terminal (macOS)
 
-State at the last commit on `main`: audit feature C (correlation
-matrix panel) is the newest commit below, on top of feature B
-(script and drawing library), feature A (funding/OI heat mode) and
-Step 0 (`fc706ce`, live audit numbers and `/api/community`
-local-only confirmed). All three audit features of this batch are
-built and committed, one commit each. Feature 9 (journal analytics)
-is under them. Nothing is pushed. A final verification pass then
-clean-built from this HEAD and re-tested every item in the running
-app; results are in the "Final verification" section below. No
-feature code changed in that pass.
+State at the last commit on `main`: the four small items below are
+the newest commits, on top of audit feature C (correlation
+matrix panel), feature B (script and drawing library), feature A
+(funding/OI heat mode) and Step 0 (`fc706ce`, live audit numbers and
+`/api/community` local-only confirmed). All three audit features of
+that batch are built and committed, one commit each. Feature 9
+(journal analytics) is under them. Nothing is pushed. A final
+verification pass then clean-built from `1e1cd15` and re-tested
+every item in the running app; results are in the "Final
+verification" section below. The four small items that followed
+changed feature code; their results are in the "Four small items"
+section below.
 The five native features are committed one per commit on top of the
 earlier brand/profile work, with a review fix on top. Feature 5 is now
 Working: the user hand-tested the recorder on a real keyboard
@@ -21,7 +23,19 @@ is the newest one below when present.
 
 ## Commits (newest first)
 
-- Audit feature C (this batch) — Correlation matrix panel; see
+- `c9de0ba` Item 4 — Send clover-terminal as the user agent to the
+  exchanges. Seven build sites changed; no venue code branches on
+  the string; brand-check allowlist entry removed; live catalog
+  data confirmed from many venues after the rebuild.
+- `29a0fc9` Item 2 — Clamp the funding and OI heat scale to the
+  2nd-98th percentile. The legend shows the clamp and the word
+  clamped; three new unit tests pass.
+- `2fc2cec` Item 1 — Append pasted symbols in the correlation panel.
+  Pasting merges into the list, deduplicated, capped at 50.
+- Item 3 needed no commit: the screenshot name and picture already
+  come from the same chart on both paths (see below).
+- `b9a526b` Record final verification results in HANDOFF.
+- Audit feature C (that batch) — Correlation matrix panel; see
   FEATURES.md row C. Live-tested: 5-symbol 1h grid matched an
   independent hand calculation on all six checked pairs, a
   10-symbol 1d load finished in about 12-16 s, a bogus symbol showed
@@ -127,13 +141,58 @@ Smoke tests in the running app, each worked unless noted:
   or Postgres processes remained and the health endpoint stopped
   answering.
 
-Known issue, not fixed: the correlation panel's "Add symbol" box
-replaces the whole symbol list when pasted text contains a space,
-comma or semicolon (see `setSymbolsFromText` in
-`web/src/panels/CorrelationPanel.tsx`). Pasting one symbol and
-pressing Enter appends it as expected; pasting several replaces.
-Script import is not affected: it seeds the editor and never uses
-that box.
+Known issue, now fixed: the correlation panel's "Add symbol" box
+replaced the whole symbol list when pasted text contained a space,
+comma or semicolon. Item 1 below fixes it.
+
+## Four small items (2026-12-14, after final verification)
+
+1. Correlation paste (`2fc2cec`): `setSymbolsFromText` now merges
+   pasted symbols into the existing list, deduplicated against the
+   list and within the paste, capped at 50, with a toast for what
+   was skipped. Live-tested in the rebuilt app: the default five
+   plus a pasted `BNBUSDT, ADAUSDT` gave 7 chips; a 55-symbol paste
+   stopped at 50 with the "At most 50 symbols" note. Test symbols
+   were removed by hand afterwards; the five defaults persist.
+2. Heat scale (`29a0fc9`): the shade end was the largest absolute
+   value in view, so one recorder-gap spike (±248.17% on OI) made
+   ordinary bars pale. The end is now the larger magnitude of the
+   2nd and 98th percentiles of the signed values in view (largest
+   value below 20 points); the legend shows ±clamp plus "clamped".
+   Before: OI legend ±248.48%, wide pale bands. After: legend
+   ±0.79% clamped, strong bands. Screenshots were taken before and
+   after in the running app.
+3. Screenshot name/picture: already fixed, no code change and no
+   commit. In-page: the chart was set to 4h (non-default), then
+   Shift+click on the picture button saved
+   `clover ETHUSDT 4h 2026-12-14 22-45.png` (461,298-byte PNG,
+   3840×2165); the picture's own title box reads
+   `ETHUSDT 4h · Binance Perp` with matching 4h candles. Native:
+   the shell asks the page for the focused chart's rect and file
+   name together (`web/src/lib/native-chart.ts`); with the chart
+   at 4h the answer was `clover ETHUSDT 4h …` with that panel's own
+   rect (`data-clover-panel` on the canvas box). The timeframe was
+   set back to 1h afterwards. I did not drive the native File menu
+   save dialog itself, so the native crop is verified by code and
+   by the in-page answer, not by a saved native file.
+4. User agent (`c9de0ba`): the string was built at seven sites
+   (`concat!("tradoor/", env!("CARGO_PKG_VERSION"))`) in
+   `bins/server/src/{catalog,footprint_history,indices,liq_map,
+   relay,open_interest}.rs` and `crates/ingest/src/lib.rs`. No venue
+   code branches on it: `crates/venues` never reads a user agent,
+   and the server only stores the browser's own user agent at
+   sign-in (`local.rs`, `discord.rs`, `account.rs`). All seven now
+   read `clover-terminal/<version>`, each file marked "MODIFIED by
+   Clover Terminal (Item 4)", and the `tradoor/<version>` allowlist
+   entry is removed from `macos/brand-check.py`. After the rebuild
+   the binaries hold `clover-terminal/0.14.1` and live catalog data
+   arrived from 42 venues (e.g. aster-perp, binance-perp, bingx-perp
+   BTCUSDT prices).
+
+Final rebuild from HEAD `c9de0ba`: `./macos/build.sh` exit 0,
+universal binary, brand-check exit 0 (`passed: 3 binaries, the web
+pages and Info.plist hold no old name`, no user-agent line left).
+Nothing is pushed.
 
 ## Build
 

@@ -1,12 +1,15 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Handoff — Clover Terminal (macOS)
 
-State at the last commit on `main`: `bdb01dd` "Add system-wide show/hide
-hotkey (Control+Option+C)". Nothing is pushed. The five native features
-are committed one per commit on top of the earlier brand/profile work.
+State at the last commit on `main`: `4a2205e` "Fix quit while window
+is hidden by the hotkey". Nothing is pushed. The five native features
+are committed one per commit on top of the earlier brand/profile work,
+with a review fix on top.
 
 ## Commits (newest first)
 
+- `4a2205e` Review fix — quit while hidden by the hotkey; modifier
+  storage unified on NSEvent flags (one Carbon conversion at registration)
 - `bdb01dd` Feature 5 — global hotkey (Carbon, Control+Option+C)
 - `0878183` Feature 4 — Sparkle auto-update + signed appcast
 - `8c503cd` Feature 3 — Keychain storage for server secrets
@@ -48,8 +51,13 @@ Keychain prompt during the build — allow it, or the build waits.
    If lost, existing installs cannot take signed updates. The public key
    is `SUPublicEDKey` in `macos/Info.plist`.
 4. **Feature 5 checks still open:** recording a new shortcut with a real
-   keyboard (synthetic events did not take), another-Space use, and the
-   registration-conflict dialog (no competing app was registered to test).
+   keyboard (synthetic events did not take; see the manual steps in
+   `docs/FEATURES.md` review notes / the chat report), another-Space use
+   (this Mac has one Space only; synthetic Control+Right did not switch),
+   and the registration-conflict dialog (Carbon accepted a duplicate
+   Command+Shift+9 silently in the test; the dialog path needs a
+   registration the system refuses, status -9878 seen in isolation).
+   Quit while hidden **is** fixed and live-tested (`4a2205e`).
 5. **Not tested:** native Intel window start (server slice only);
    notification permission-denied path; Telegram/Discord link pages
    (need bot keys on the server); layer-8 alert-window screen capture.

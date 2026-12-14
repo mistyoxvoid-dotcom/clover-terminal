@@ -7,7 +7,10 @@ matrix panel) is the newest commit below, on top of feature B
 Step 0 (`fc706ce`, live audit numbers and `/api/community`
 local-only confirmed). All three audit features of this batch are
 built and committed, one commit each. Feature 9 (journal analytics)
-is under them. Nothing is pushed.
+is under them. Nothing is pushed. A final verification pass then
+clean-built from this HEAD and re-tested every item in the running
+app; results are in the "Final verification" section below. No
+feature code changed in that pass.
 The five native features are committed one per commit on top of the
 earlier brand/profile work, with a review fix on top. Feature 5 is now
 Working: the user hand-tested the recorder on a real keyboard
@@ -68,6 +71,70 @@ Detail per feature, including what was and was not tested, is in
 `docs/FEATURES.md`. Release/update mechanics are in `docs/RELEASING.md`;
 outbound connections in `docs/NETWORK.md`.
 
+## Final verification (2026-12-14)
+
+Clean universal build from HEAD `1e1cd15` (`./macos/build.sh`, exit 0;
+the app binary reports `Mach-O universal binary with 2 architectures:
+[x86_64] [arm64]`). `python3 macos/brand-check.py
+"dist/macos/Clover Terminal.app"` printed its allowed-internal-names
+list, then `Allowed credit lines: 6` and
+`passed: 3 binaries, the web pages and Info.plist hold no old name`
+(exit 0).
+
+Git-history secret scan (all revisions, not only current files):
+grepped for API-key/token/password/private-key signatures, `.env`
+and key filenames, personal paths and emails. No real secret was
+found: only `.env.example` placeholders (`change-me`, empty token
+values), the Sparkle `sign_update` tool path in build docs, an
+`ssh-keygen -t ed25519` example in the README, and the upstream
+Sparkle license copyright line. No tracked `.env`, private key,
+PostgreSQL data or personal path/email. `.gitignore` excludes
+`/dist/`, `/target`, web build output and wasm package dirs,
+vendor pgsql/Sparkle/bin trees, `/shots/`, `.env*` (except
+`.env.example`), `/data`, `tradoor-backup*.sql` and `*.log`.
+
+Smoke tests in the running app, each worked unless noted:
+
+- Funding heat mode: worked. Legend read
+  `Funding -0.0055%/8h 0 +0.0055%/8h`.
+- OI heat mode: worked. Legend read
+  `Open interest -248.17% 0 +248.17%`. Heat was then turned off and
+  the chart setting restored.
+- Script/drawing library: worked. A test script exported with
+  exactly the fields `[about, app, exportedAt, format, name,
+  source, tags, version]` (`app=clover-terminal`,
+  `format=frost-script`, `version=1`); delete removed it from the
+  server list; import of the exported file opened it in the editor
+  only, with the "nothing is saved or run until you save it" toast
+  and the server list still empty.
+- Correlation matrix (5 symbols, 1h, lookback 500): worked. The grid
+  matched the earlier hand calculation (BTC×ETH 0.88, ETH×SOL 0.90,
+  XRP×DOGE 0.88, and so on). The test panel was removed afterwards.
+- Journal analytics tab: worked (empty state). With no trades on
+  this install the tab shows "No trades yet"; the numbers were
+  hand-checked in the feature pass and are not re-checked here.
+- Chart screenshot Save: worked (Shift+click produced a 403,122-byte
+  `image/png` blob with no error toast). Copy: worked (plain click
+  showed "Chart copied" and the clipboard held an `image/png` item).
+- Menu bar item: worked. The clover status item is on screen with
+  the setting `clover.showMenuBarItem = 1` (default on).
+- Global hotkey (Control+Option+C): worked in the show direction —
+  from the Finder it brought Clover to the front. The hide direction
+  could not be confirmed with synthetic key events, which do not
+  reach the Carbon hotkey reliably; last hand test on a real
+  keyboard (Control+Option+G) hide/show from another app worked.
+- Quit: worked. `quit app` ended the app; no app, server, recorder
+  or Postgres processes remained and the health endpoint stopped
+  answering.
+
+Known issue, not fixed: the correlation panel's "Add symbol" box
+replaces the whole symbol list when pasted text contains a space,
+comma or semicolon (see `setSymbolsFromText` in
+`web/src/panels/CorrelationPanel.tsx`). Pasting one symbol and
+pressing Enter appends it as expected; pasting several replaces.
+Script import is not affected: it seeds the editor and never uses
+that box.
+
 ## Build
 
 ```sh
@@ -127,7 +194,23 @@ Keychain prompt during the build — allow it, or the build waits.
    signals, values, watchlist. Hotkey prefs hold the user's
    hand-recorded Control+Option+G (left as set); the dummy Keychain
    secret and test alerts were deleted. `dist/` and `shots/` are
-   git-ignored build/screenshot output.
+   git-ignored build/screenshot output. The final verification pass
+   left one note: the correlation test panel removed during that
+   pass may reappear for one load from the in-memory workspace
+   before the store re-saves; its removal is already written.
+7. **Untested or unresolved:**
+   - The second macOS Space (this Mac has one Space only).
+   - A real logout and login (a hidden test launch was used instead).
+   - A real sleep and wake cycle.
+   - The archive-first correlation path (this install has no
+     tracked markets or local candle archive, so it cannot be
+     exercised here).
+   - Frost `correlation()` showing "—" on the ETH chart at windows
+     10/100/500 while other-market probes render; unresolved and
+     pre-existing.
+   - The GitHub repo URL (item 1) and the Sparkle key backup
+     (item 3) are still needed before this repo goes public.
+   - The Apple Developer ID decision (item 2) is still open.
 
 ## Rules that still hold
 

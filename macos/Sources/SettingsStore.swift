@@ -48,6 +48,11 @@ enum SettingsStore {
         static let hotkeyEnabled = "clover.hotkeyEnabled"
         static let hotkeyKeyCode = "clover.hotkeyKeyCode"
         static let hotkeyModifiers = "clover.hotkeyModifiers"
+        /// Launch at login (feature 6). The registration itself lives in
+        /// the system (SMAppService.mainApp); this key only mirrors what
+        /// the user last asked for, so Preferences can show it at once.
+        /// Unset = off.
+        static let launchAtLogin = "clover.launchAtLogin"
     }
 
     static var defaults: UserDefaults { .standard }

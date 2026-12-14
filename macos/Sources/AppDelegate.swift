@@ -51,6 +51,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// True when the deferred ask after a hide has already been cancelled
     /// once. A fresh hide clears it, so each hide gets one free cancel.
     private var deferredAskCancelled = false
+    /// True while the window is shown (feature 6). Set once at launch:
+    /// a login start begins hidden; every other start shows the window.
+    private var startedHiddenAtLogin = false
     /// True only during our own orderOut calls. AppKit can ask whether the
     /// app should terminate during that call even though the user asked
     /// for no quit; applicationShouldTerminate uses this to tell that
@@ -86,7 +89,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
-        buildWindow()
+        let atLogin = LoginItem.wasLaunchedAtLogin
+        startedHiddenAtLogin = atLogin
+        buildWindow(startHidden: atLogin)
         unseenCount = SettingsStore.int(SettingsStore.Key.unseenAlerts)
         wireNotifier()
         wireMenuBar()
@@ -95,7 +100,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         updater.start()
         wireHotkey()
         start()
-        NSApp.activate(ignoringOtherApps: true)
+        if atLogin {
+            // Feature 6: a login start must not pop a window in the user's
+            // face. The window was built hidden (buildWindow startHidden);
+            // activating the app here would show it again, so do not.
+            // The menu bar item / hotkey brings it back on demand. Without
+            // the menu bar item the app still runs its hidden window.
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 
     /// Alerts reach macOS here (macos/Sources/AlertNotifier.swift).
@@ -122,6 +135,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             guard let self else { return }
             self.applyMenuBarSettings()
         }
+        // Wire the launch-at-login preference to re-read the real state.
+        preferences.onLaunchAtLoginChanged = {}
+
         // MODIFIED by Clover Terminal (feature 3): a changed secret applies
         // from the next launch of the bundled server. Nothing restarts now.
         preferences.onSecretsChanged = {}
@@ -403,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     // MARK: - Window
 
-    private func buildWindow() {
+    private func buildWindow(startHidden: Bool = false) {
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -456,8 +472,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         ])
 
         window.contentView = container
-        window.makeKeyAndOrderFront(nil)
-        window.makeFirstResponder(webView)
+        if startHidden {
+            // Feature 6: opened by loginwindow, not by the user. Keep the
+            // window off screen; no key window, no front order. The web
+            // view still loads; the menu bar item or hotkey shows it later.
+        } else {
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(webView)
+        }
     }
 
     private func buildLoadingView() -> NSView {
@@ -494,6 +516,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             statusLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 520),
         ])
         return view
+    }
+
+    /// Feature 6: after a login start the window is hidden, so a reopen
+    /// (Dock icon click) must show it instead of doing nothing.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if startedHiddenAtLogin, !window.isVisible {
+            startedHiddenAtLogin = false
+            noteShown()
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeFirstResponder(webView)
+        }
+        return true
     }
 
     // MARK: - WKNavigationDelegate

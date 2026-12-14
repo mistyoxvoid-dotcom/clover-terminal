@@ -35,6 +35,8 @@ final class PreferencesWindow: NSObject {
     var onCheckForUpdates: (() -> Void)?
     /// Called when the global hotkey changes (feature 5): re-register now.
     var onHotkeyChanged: (() -> Void)?
+    /// Called when launch at login changes (feature 6).
+    var onLaunchAtLoginChanged: (() -> Void)?
     /// Current hotkey state for the recorder label (feature 5).
     var hotkeyStatusText: (() -> String)?
     private var hotkeyRecorder: HotkeyRecorderField?
@@ -228,8 +230,17 @@ final class PreferencesWindow: NSObject {
         stack.addArrangedSubview(disableHotkey)
         hotkeyEnabledBox = disableHotkey
 
+        // MARK: - Feature 6: launch at login (MODIFIED by Clover Terminal)
+        heading("Launch at Login")
+        body("When this is on, macOS opens Clover Terminal when you log in. It starts hidden, in the menu bar only, if \"Keep running in the menu bar when the window is closed\" is on; otherwise it starts with its window hidden in the background and the area stays quiet. macOS keeps the registration in System Settings → General → Login Items.")
+
+        let launchAtLogin = NSButton(checkboxWithTitle: "Open Clover Terminal when I log in", target: self, action: #selector(launchAtLoginToggled(_:)))
+        launchAtLogin.state = LoginItem.isEnabled ? .on : .off
+        launchAtLogin.toolTip = "Off by default. Uses the system login items service (SMAppService.mainApp)."
+        stack.addArrangedSubview(launchAtLogin)
+
         heading("More settings soon")
-        body("That is every native feature: notifications, menu bar and Dock, Keychain secrets, auto-update and this hotkey.")
+        body("That is every native feature: notifications, menu bar and Dock, Keychain secrets, auto-update, this hotkey and launch at login.")
 
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
@@ -362,6 +373,16 @@ final class PreferencesWindow: NSObject {
         hotkeyRecorder?.stringValue = GlobalHotkey.stored?.display ?? "Disabled"
         onHotkeyChanged?()
         refreshHotkeyState()
+    }
+
+    @objc private func launchAtLoginToggled(_ sender: NSButton) {
+        let on = sender.state == .on
+        if LoginItem.setEnabled(on) {
+            SettingsStore.set(on, SettingsStore.Key.launchAtLogin)
+            onLaunchAtLoginChanged?()
+        }
+        // Always show the real system state, not the requested one.
+        sender.state = LoginItem.isEnabled ? .on : .off
     }
 
     @objc private func askNow(_ sender: Any?) {

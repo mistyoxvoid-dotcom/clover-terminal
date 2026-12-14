@@ -1,10 +1,10 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Handoff — Clover Terminal (macOS)
 
-State at the last commit on `main`: `a85077e` "Update feature docs
-after the hotkey review fix". Nothing is pushed. The five native
-features are committed one per commit on top of the earlier
-brand/profile work, with a review fix on top. Feature 5 is now
+State at the last commit on `main`: feature 6 (launch at login,
+SMAppService.mainApp) is the newest commit below. Nothing is pushed.
+The five native features are committed one per commit on top of the
+earlier brand/profile work, with a review fix on top. Feature 5 is now
 Working: the user hand-tested the recorder on a real keyboard
 (Control+Option+G shown as `⌃⌥G`; hiding and showing from another
 app worked). A legacy-modifier fix (shortcuts saved as Carbon bits
@@ -13,6 +13,10 @@ is the newest one below when present.
 
 ## Commits (newest first)
 
+- Feature 6 (this batch) — launch at login; see FEATURES.md row 6.
+  On/off read back live (checkbox, defaults mirror, sfltool
+  [enabled/disabled]); a real log out/log in was not tested, a
+  hidden test launch (open --hide) was used instead.
 - `a85077e` Update feature docs after the hotkey review fix
 - `4a2205e` Review fix — quit while hidden by the hotkey; modifier
   storage unified on NSEvent flags (one Carbon conversion at registration)

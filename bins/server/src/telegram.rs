@@ -705,6 +705,23 @@ pub async fn notify_fired(notify: Option<&Arc<crate::notify::Notifier>>, owner: 
     }
     let (level, note, start): (f64, Option<String>, Option<f64>) = (alert.get(3), alert.get::<_, Option<String>>(4).map(|n| unlinked(&n)), alert.get(9));
     let from = start.or(approach);
+    // MODIFIED by Clover Terminal: a funding or open interest alert names its metric and unit.
+    if alert.columns().iter().any(|c| c.name() == "metric") {
+        if let Some(metric) = alert.get::<_, Option<String>>(21) {
+            let what = if metric == "funding" { "Funding" } else { "Open interest" };
+            let unit = if metric == "funding" { "%/8h" } else { "coins" };
+            let coin: String = alert.get::<_, Option<String>>(22).unwrap_or_else(|| market.clone());
+            let digits = Some(crate::alerts::metric_precision(level, value));
+            let way = match crate::alerts::rose(&condition, level, from) { Some(true) => "\u{1f7e2} ", Some(false) => "\u{1f534} ", None => "" };
+            notify.send_to_owner(owner, |offset| {
+                let mut t = format!("{way}{coin} {what} {} {} {unit}\nfired at {} {unit} — {}", condition_label(&condition), format_price(level, digits), format_price(value, digits), stamp(at, offset));
+                if let Some(note) = &note { t.push('\n'); t.push_str(note); }
+                t.truncate(MAX_TEXT);
+                t
+            }).await;
+            return;
+        }
+    }
     notify.send_to_owner(owner, |offset| alert_text(&market, &condition, level, value, from, note.as_deref(), at, offset)).await;
 }
 

@@ -27,6 +27,11 @@ Deno.test('named as traders write it', () => {
   assertEquals(alertTitle({ ...rule, market: 'binance-perp:BTCUSDT', markets: ['binance-perp:BTCUSDT', 'bybit-perp:SOLUSDT'] }), '2 markets 4h · RSI 14 Crossing Down 30', 'a watchlist alert');
 });
 
+Deno.test('a funding alert is named with its metric and unit', () => {
+  assertEquals(alertTitle({ market: 'binance-perp:ETHUSDT', condition: 'greater', price: 0.05, metric: 'funding', coin: 'ETH' }), 'ETH Funding Greater Than 0.05 %/8h');
+  assertEquals(alertTitle({ market: 'binance-perp:ETHUSDT', condition: 'greater', price: 6_000_000, metric: 'open_interest', coin: 'ETH' }), 'ETH Open interest Greater Than 6,000,000 coins');
+});
+
 Deno.test('a level set above the price rises to it, one below falls to it', () => {
   assertEquals(rose('crossing', 100, 90), true, 'set above the market');
   assertEquals(rose('crossing', 100, 110), false, 'set below it');

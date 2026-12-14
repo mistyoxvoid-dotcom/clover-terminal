@@ -166,6 +166,8 @@ export type LiquidationStats =
   | { ticker: string; tracked: true; now: number; coverageFrom: number; windows: LiquidationWindow[]; venues: CollectorVenue[]; recent: LiquidationRow[] };
 
 export type AlertCondition = 'crossing' | 'crossing_up' | 'crossing_down' | 'greater' | 'less';
+// MODIFIED by Clover Terminal: a metric alert watches funding or open interest.
+export type AlertMetric = 'funding' | 'open_interest';
 /** A price alert's condition, or `rule`: a rule over the built-in indicators (crates/core/src/rules.rs). */
 export type AlertKind = AlertCondition | 'rule' | 'script';
 
@@ -188,6 +190,9 @@ export interface Alert extends AlertRule {
   market: string;
   condition: AlertKind;
   price: number;
+  // MODIFIED by Clover Terminal: funding / open interest alerts carry a metric and its coin.
+  metric?: AlertMetric | null;
+  coin?: string | null;
   message: string | null;
   active: boolean;
   createdAt: number;
@@ -231,6 +236,8 @@ export interface AlertLog extends AlertRule {
   market: string;
   condition: AlertKind;
   price: number;
+  // MODIFIED by Clover Terminal: a metric alert's log lines carry the metric.
+  metric?: AlertMetric | null;
   message: string | null;
   time: number;
   value: number;
@@ -779,7 +786,7 @@ export const api = {
   deleteDrawing: (id: number) => json<{ id: number }>(`/api/drawings/${id}`, { method: 'DELETE' }),
   clearDrawings: (market: string, timeframe: string, chart: ChartKind) => json<{ deleted: number }>(`/api/drawings?${scope(market, timeframe, chart)}`, { method: 'DELETE' }),
   alerts: () => json<{ alerts: Alert[]; log: AlertLog[]; account?: boolean }>('/api/alerts'),
-  createAlert: (input: { market: string; condition: AlertCondition; price: number; message?: string | null; atPrice?: number; style?: AlertStyle; repeat?: boolean } | { market: string; rule: string; timeframe: string; repeat: boolean; message?: string | null; markets?: string[] | null } | { market: string; script: AlertScript; timeframe: string; repeat: boolean; message?: string | null; markets?: string[] | null }) =>
+  createAlert: (input: { market: string; condition: AlertCondition; price: number; message?: string | null; atPrice?: number; style?: AlertStyle; repeat?: boolean } | { market: string; rule: string; timeframe: string; repeat: boolean; message?: string | null; markets?: string[] | null } | { market: string; script: AlertScript; timeframe: string; repeat: boolean; message?: string | null; markets?: string[] | null } | { market: string; condition: AlertCondition; price: number; metric: AlertMetric; coin: string; message?: string | null; atPrice?: number; repeat?: boolean }) =>
     json<{ alert: Alert }>('/api/alerts', { method: 'POST', body: input }),
   updateAlert: (id: number, patch: { price?: number; condition?: AlertCondition; message?: string | null; active?: boolean; atPrice?: number; style?: AlertStyle; rule?: string; script?: AlertScript; timeframe?: string; repeat?: boolean; markets?: string[]; rearm?: boolean }) =>
     json<{ alert: Alert }>(`/api/alerts/${id}`, { method: 'PATCH', body: patch }),

@@ -10,6 +10,7 @@
 mod account;
 mod alert_watch;
 mod alerts;
+mod metric_watch;
 mod announce;
 mod promos;
 mod api;
@@ -312,6 +313,8 @@ async fn main() -> anyhow::Result<()> {
             catalog.keep_fresh();
             let econ = econ::Calendar::start(&doh)?;
             alert_watch::start(work.clone(), doh.clone(), catalog.clone(), notify.clone());
+            // MODIFIED by Clover Terminal: funding and open interest alerts are weighed here.
+            metric_watch::start(work.clone(), notify.clone());
             rule_watch::start(work.clone(), &doh, catalog.clone(), notify.clone());
             let flow = Some(flow::Flow::start(work.clone(), doh.clone(), catalog.clone(), notify.clone()));
             footprint::Footprint::start(work.clone(), doh.clone(), catalog.clone());

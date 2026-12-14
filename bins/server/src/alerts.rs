@@ -40,17 +40,25 @@ const LOG_KEPT: i64 = 500;
 const MAX_MESSAGE: usize = 280;
 /// Markets one watchlist alert may name.
 pub const MAX_MARKETS: usize = 50;
+/// MODIFIED by Clover Terminal: a metric alert's conditions are weighed.
+pub const METRICS: [&str; 2] = ["funding", "open_interest"];
 
-const COLUMNS: &str = "id, market, condition, price, message, active, created_at, triggered_at, trigger_price, start_price, style, rule, timeframe, repeat, last_bar, markets, script_name, source, inputs, error, armed";
+const COLUMNS: &str = "id, market, condition, price, message, active, created_at, triggered_at, trigger_price, start_price, style, rule, timeframe, repeat, last_bar, markets, script_name, source, inputs, error, armed, metric, coin";
 /// A price alert firing every time fires again no sooner than this.
 pub const EVERY_TIME_GAP_MS: i64 = 60_000;
-const LOG_COLUMNS: &str = "id, alert_id, market, condition, price, message, time, value, start_price, rule, timeframe, text";
+const LOG_COLUMNS: &str = "id, alert_id, market, condition, price, message, time, value, start_price, rule, timeframe, text, metric";
 /// What a script alert's trigger may say, from its alert(…) calls.
 const MAX_FIRED_TEXT: usize = 400;
 
 /// Whether an alert is weighed at bar closes, a rule's or a script's: fired once a bar.
 pub fn on_close(condition: &str) -> bool {
     matches!(condition, "rule" | "script")
+}
+
+/// MODIFIED by Clover Terminal: decimals for a metric level and value.
+pub fn metric_precision(level: f64, value: f64) -> usize {
+    let scale = [level, value].iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    if scale >= 10_000.0 { 0 } else if scale >= 100.0 { 2 } else if scale >= 1.0 { 4 } else { 6 }
 }
 
 /// A rule's title, as the page and Telegram show it.
@@ -74,6 +82,8 @@ fn row_json(r: &tokio_postgres::Row) -> Value {
         "script": r.get::<_, Option<String>>(17).map(|source| json!({ "name": r.get::<_, Option<String>>(16), "source": source, "inputs": r.get::<_, Option<Vec<f64>>>(18).unwrap_or_default() })),
         "error": r.get::<_, Option<String>>(19),
         "armed": r.get::<_, bool>(20),
+        // MODIFIED by Clover Terminal: funding and open interest alert fields.
+        "metric": r.get::<_, Option<String>>(21), "coin": r.get::<_, Option<String>>(22),
     })
 }
 
@@ -83,6 +93,8 @@ fn log_json(r: &tokio_postgres::Row) -> Value {
         "price": r.get::<_, f64>(4), "message": r.get::<_, Option<String>>(5), "time": r.get::<_, i64>(6), "value": r.get::<_, f64>(7),
         "startPrice": r.get::<_, Option<f64>>(8), "rule": r.get::<_, Option<String>>(9), "title": rule_title(r.get::<_, Option<String>>(9).as_deref()),
         "timeframe": r.get::<_, Option<String>>(10), "text": r.get::<_, Option<String>>(11),
+        // MODIFIED by Clover Terminal: the log names the metric it fired on.
+        "metric": r.get::<_, Option<String>>(12),
     })
 }
 
@@ -104,6 +116,9 @@ pub struct AlertInput {
     pub markets: Option<Vec<String>>,
     /// A script alert's script: its name, text and settings. `rule` then holds no rule, only the timeframe.
     pub script: Option<ScriptInput>,
+    /// MODIFIED by Clover Terminal: funding or open interest, and its coin.
+    pub metric: Option<String>,
+    pub coin: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -231,7 +246,7 @@ pub fn parse_body(body: &Value) -> Result<AlertInput, String> {
             Some(list) => watchlist(list),
             None => (market, None),
         };
-        return Ok(AlertInput { market, condition: "script".into(), price: 0.0, message: message(b.get("message"))?, at_price: None, style, rule: Some((String::new(), timeframe)), repeat, markets, script: Some(script) });
+        return Ok(AlertInput { market, condition: "script".into(), price: 0.0, message: message(b.get("message"))?, at_price: None, style, rule: Some((String::new(), timeframe)), repeat, markets, script: Some(script), metric: None, coin: None });
     }
     if b.contains_key("rule") {
         let rule = rule_of(b.get("rule"), b.get("timeframe"))?;
@@ -239,9 +254,37 @@ pub fn parse_body(body: &Value) -> Result<AlertInput, String> {
             Some(list) => watchlist(list),
             None => (market, None),
         };
-        return Ok(AlertInput { market, condition: "rule".into(), price: 0.0, message: message(b.get("message"))?, at_price: None, style, rule: Some(rule), repeat, markets, script: None });
+        return Ok(AlertInput { market, condition: "rule".into(), price: 0.0, message: message(b.get("message"))?, at_price: None, style, rule: Some(rule), repeat, markets, script: None, metric: None, coin: None });
     }
-    Ok(AlertInput { market, condition: condition(b.get("condition"))?, price: price(b.get("price"))?, message: message(b.get("message"))?, at_price, style, rule: None, repeat, markets: None, script: None })
+    if let Some(metric) = b.get("metric").and_then(Value::as_str) {
+        // MODIFIED by Clover Terminal: funding and open interest alerts. The server weighs them
+        // against the rows it records (`metric_watch`); `price` is the level in the metric's unit.
+        if !METRICS.contains(&metric) {
+            return Err(format!("metric must be one of {}", METRICS.join(", ")));
+        }
+        let base = b.get("coin").and_then(Value::as_str).map(str::trim).filter(|c| !c.is_empty()).ok_or("coin must name one, such as ETH")?;
+        let symbol = MarketRef::parse(&market).map(|m| m.symbol.to_string()).ok_or("market must be venue:SYMBOL")?;
+        let derived = metric_coin(&symbol);
+        if !base.eq_ignore_ascii_case(derived) {
+            return Err("coin must be the coin behind the market".into());
+        }
+        let coin = crate::open_interest::Coin::parse(derived).ok_or("coin must name one, such as ETH")?.name;
+        let level = b.get("price").and_then(Value::as_f64).filter(|p| p.is_finite()).ok_or("price must be a number")?;
+        if metric == "funding" && !(-5.0..=5.0).contains(&level) {
+            return Err("price must be between -5 and 5 percent per eight hours".into());
+        }
+        if metric == "open_interest" && !(level >= 0.0 && level <= 1e12) {
+            return Err("price must be a non-negative number of coins".into());
+        }
+        let at = b.get("atPrice").and_then(Value::as_f64).filter(|p| p.is_finite());
+        return Ok(AlertInput { market, condition: condition(b.get("condition"))?, price: level, message: message(b.get("message"))?, at_price: at, style, rule: None, repeat, markets: None, script: None, metric: Some(metric.to_string()), coin: Some(coin) });
+    }
+    Ok(AlertInput { market, condition: condition(b.get("condition"))?, price: price(b.get("price"))?, message: message(b.get("message"))?, at_price, style, rule: None, repeat, markets: None, script: None, metric: None, coin: None })
+}
+
+/// MODIFIED by Clover Terminal: a symbol less its quote, as the catalogue has it.
+fn metric_coin(symbol: &str) -> &str {
+    ["USDT", "USDC", "FDUSD", "BUSD", "USD"].iter().find_map(|q| symbol.strip_suffix(q)).filter(|c| !c.is_empty()).unwrap_or(symbol)
 }
 
 pub async fn list(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
@@ -344,8 +387,8 @@ pub async fn create(State(state): State<AppState>, headers: HeaderMap, Json(body
         .query_opt(
             "SELECT 1 FROM alert WHERE owner = $1 AND active AND market = $2 AND condition = $3 AND price = $4
                AND rule IS NOT DISTINCT FROM $5 AND timeframe IS NOT DISTINCT FROM $6 AND markets IS NOT DISTINCT FROM $7
-               AND source IS NOT DISTINCT FROM $8 AND inputs IS NOT DISTINCT FROM $9 LIMIT 1",
-            &[&owner, &input.market, &input.condition, &input.price, &rule, &timeframe, &input.markets, &source, &inputs],
+               AND source IS NOT DISTINCT FROM $8 AND inputs IS NOT DISTINCT FROM $9 AND metric IS NOT DISTINCT FROM $10 AND coin IS NOT DISTINCT FROM $11 LIMIT 1",
+            &[&owner, &input.market, &input.condition, &input.price, &rule, &timeframe, &input.markets, &source, &inputs, &input.metric, &input.coin],
         )
         .await?;
     if same.is_some() {
@@ -353,7 +396,7 @@ pub async fn create(State(state): State<AppState>, headers: HeaderMap, Json(body
     }
     let row = client
         .query_one(
-            &format!("INSERT INTO alert (owner, market, condition, price, message, created_at, start_price, style, rule, timeframe, repeat, markets, script_name, source, inputs) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING {COLUMNS}"),
+            &format!("INSERT INTO alert (owner, market, condition, price, message, created_at, start_price, style, rule, timeframe, repeat, markets, script_name, source, inputs, metric, coin) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING {COLUMNS}"),
             &[
                 &owner,
                 &input.market,
@@ -370,6 +413,9 @@ pub async fn create(State(state): State<AppState>, headers: HeaderMap, Json(body
                 &input.script.as_ref().map(|s| &s.name),
                 &input.script.as_ref().map(|s| &s.source),
                 &input.script.as_ref().map(|s| &s.inputs),
+                // MODIFIED by Clover Terminal: funding and open interest fields.
+                &input.metric,
+                &input.coin,
             ],
         )
         .await?;
@@ -476,10 +522,10 @@ async fn write_log(client: &tokio_postgres::Client, owner: &str, id: i64, fired:
     let log = client
         .query_one(
             &format!(
-                "INSERT INTO alert_log (owner, alert_id, market, condition, price, message, time, value, start_price, rule, timeframe, text) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, $13), $11, $12)
+                "INSERT INTO alert_log (owner, alert_id, market, condition, price, message, time, value, start_price, rule, timeframe, text, metric) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, $13), $11, $12, $14)
                  RETURNING {LOG_COLUMNS}"
             ),
-            &[&owner, &id, &market.map_or_else(|| fired.get::<_, String>(1), str::to_string), &fired.get::<_, String>(2), &fired.get::<_, f64>(3), &fired.get::<_, Option<String>>(4), &now, &value, &from, &fired.get::<_, Option<String>>(11), &fired.get::<_, Option<String>>(12), &text, &fired.get::<_, Option<String>>(16)],
+            &[&owner, &id, &market.map_or_else(|| fired.get::<_, String>(1), str::to_string), &fired.get::<_, String>(2), &fired.get::<_, f64>(3), &fired.get::<_, Option<String>>(4), &now, &value, &from, &fired.get::<_, Option<String>>(11), &fired.get::<_, Option<String>>(12), &text, &fired.get::<_, Option<String>>(16), &fired.get::<_, Option<String>>(21)],
         )
         .await?;
     client
@@ -540,7 +586,18 @@ pub async fn update(State(state): State<AppState>, headers: HeaderMap, Path(id):
         return update_rule(&client, &owner, id, &row, b).await;
     }
     let new_price = match b.get("price") {
-        Some(v) => price(Some(v)).map_err(ApiError::bad_request)?,
+        Some(v) => {
+            if row.get::<_, Option<String>>(21).is_some() {
+                // MODIFIED by Clover Terminal: a metric level may be zero or negative.
+                let level = v.as_f64().filter(|p| p.is_finite()).ok_or_else(|| ApiError::bad_request("price must be a number"))?;
+                let metric: String = row.get(21);
+                if metric == "funding" && !(-5.0..=5.0).contains(&level) { return Err(ApiError::bad_request("price must be between -5 and 5 percent per eight hours")); }
+                if metric == "open_interest" && !(level >= 0.0 && level <= 1e12) { return Err(ApiError::bad_request("price must be a non-negative number of coins")); }
+                level
+            } else {
+                price(Some(v)).map_err(ApiError::bad_request)?
+            }
+        }
         None => row.get(3),
     };
     let new_condition = match b.get("condition") {
@@ -564,7 +621,7 @@ pub async fn update(State(state): State<AppState>, headers: HeaderMap, Path(id):
     let active = if stop { false } else { restart || row.get::<_, bool>(5) };
     // A level moved is a level set afresh: the price it was moved from is the
     // one that says which way it is reached.
-    let start = b.get("atPrice").and_then(Value::as_f64).filter(|p| p.is_finite() && *p > 0.0).or_else(|| row.get(9));
+    let start = b.get("atPrice").and_then(Value::as_f64).filter(|p| p.is_finite()).filter(|p| row.get::<_, Option<String>>(21).is_some() || *p > 0.0).or_else(|| row.get(9));
     let updated = client
         .query_one(
             &format!(
@@ -761,7 +818,7 @@ async fn admin_list(State(state): State<AppState>, headers: HeaderMap, condition
         let mut kind: HashMap<i64, &str> = HashMap::new();
         for r in &theirs {
             kind.insert(r.get(0), if r.get::<_, String>(2) == "script" { "script" } else { "rule" });
-            by_owner.entry(r.get(21)).or_default().push(crate::rule_watch::Asked::of(r));
+            by_owner.entry(r.get(23)).or_default().push(crate::rule_watch::Asked::of(r));
         }
         let mut served: HashMap<i64, Vec<String>> = HashMap::new();
         for (owner, asked) in &by_owner {
@@ -908,7 +965,7 @@ mod tests {
     #[test]
     fn an_alert_needs_a_market_a_condition_and_a_price() {
         let ok = parse_body(&json!({ "market": "binance-perp:BTCUSDT", "condition": "crossing", "price": 75547.8, "message": "  " })).unwrap();
-        assert_eq!(ok, AlertInput { market: "binance-perp:BTCUSDT".into(), condition: "crossing".into(), price: 75547.8, message: None, at_price: None, style: json!({}), rule: None, repeat: false, markets: None, script: None });
+        assert_eq!(ok, AlertInput { market: "binance-perp:BTCUSDT".into(), condition: "crossing".into(), price: 75547.8, message: None, at_price: None, style: json!({}), rule: None, repeat: false, markets: None, script: None, metric: None, coin: None });
         let styled = parse_body(&json!({ "market": "binance-perp:BTCUSDT", "condition": "crossing", "price": 1, "style": { "color": "#F23645", "width": 2 } })).unwrap();
         assert_eq!(styled.style, json!({ "color": "#f23645", "width": 2.0 }), "made in the style last used");
         assert!(parse_body(&json!({ "market": "binance-perp:BTCUSDT", "condition": "crossing", "price": 1, "style": { "dash": "wavy" } })).unwrap_err().contains("dash"));

@@ -15,8 +15,8 @@
  */
 import { createEffect, createRoot, createSignal } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
-import { api, catalog, errorText, type Alert, type AlertCondition, type AlertKind, type AlertLog, type AlertRule, type AlertScript, type AlertStyle, type Catalog } from './api';
-import { alertTitle, EVERY_TIME_GAP_MS, fires, onClose, rearms, rose } from './alert-rules';
+import { api, catalog, errorText, type Alert, type AlertCondition, type AlertKind, type AlertLog, type AlertMetric, type AlertRule, type AlertScript, type AlertStyle, type Catalog } from './api';
+import { alertTitle, EVERY_TIME_GAP_MS, fires, isMetricAlert, metricDigits, metricUnit, onClose, rearms, rose } from './alert-rules';
 import { watchDay } from './day-feed';
 import { formatPrice, priceDecimals } from './format';
 import { readJson, readPref, writePref } from './prefs';
@@ -58,7 +58,7 @@ function bridgeLogLines(): void {
       id: l.id,
       alertId: l.alertId ?? 0,
       title: titleOf(l),
-      body: `${l.message ? `${l.message} · ` : ''}${onClose(l.condition) ? 'close' : 'price'} ${formatPrice(l.value, digitsFor(l.market, l.value))}`,
+      body: `${l.message ? `${l.message} · ` : ''}${onClose(l.condition) ? 'close' : isMetricAlert(l) ? metricUnit(l.metric) : 'price'} ${formatPrice(l.value, isMetricAlert(l) ? metricDigits(l.price, l.value) : digitsFor(l.market, l.value))}`,
       market: l.market,
       sound: soundPrefs().alerts.sound,
     })),
@@ -102,7 +102,7 @@ export function markLogSeen(): void {
 const [products, setProducts] = createSignal<Catalog | null>(null);
 /** Decimals a market's price is written with: the exchange's tick, else the price's own. */
 export const digitsFor = (market: string, price: number): number => products()?.byMarket.get(market)?.priceDecimals ?? priceDecimals(price);
-export const titleOf = (a: { market: string; condition: AlertKind; price: number; markets?: string[] | null } & AlertRule): string => alertTitle(a, digitsFor(a.market, a.price));
+export const titleOf = (a: { market: string; condition: AlertKind; price: number; markets?: string[] | null; metric?: AlertMetric | null; coin?: string | null } & AlertRule): string => alertTitle(a, isMetricAlert(a) ? metricDigits(a.price) : digitsFor(a.market, a.price));
 
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tradoor-alerts') : null;
 /** Tells the other tabs the list changed. */
@@ -182,6 +182,16 @@ export async function editRuleAlert(id: number, patch: { rule?: string; script?:
   const { alert } = await api.updateAlert(id, patch);
   upsert(alert);
   changed();
+}
+
+/** MODIFIED by Clover Terminal: a funding or open interest alert, checked on the server. */
+export async function createMetricAlert(market: string, metric: AlertMetric, coin: string, condition: AlertCondition, price: number, message: string | null = null, atPrice?: number, repeat = false): Promise<Alert> {
+  askNotifications();
+  const { alert } = await api.createAlert({ market, condition, price, metric, coin, message, atPrice, repeat });
+  ensurePanel();
+  upsert(alert);
+  changed();
+  return alert;
 }
 
 export async function editAlert(id: number, patch: { price?: number; condition?: AlertCondition; message?: string | null; atPrice?: number; repeat?: boolean }): Promise<void> {
@@ -275,8 +285,8 @@ function askNotifications(): void {
 export function announce(a: Alert, value: number, from: number | null): void {
   const title = titleOf(a);
   // Without the price it was set from, the price it came from says the way.
-  const way = rose(a.condition, a.price, a.startPrice ?? from);
-  const body = `${a.message ? `${a.message} · ` : ''}${onClose(a.condition) ? 'close' : 'price'} ${formatPrice(value, digitsFor(a.market, value))}`;
+  const way = rose(a.condition, a.price, a.startPrice ?? from, a.metric);
+  const body = `${a.message ? `${a.message} · ` : ''}${onClose(a.condition) ? 'close' : isMetricAlert(a) ? metricUnit(a.metric) : 'price'} ${formatPrice(value, isMetricAlert(a) ? metricDigits(a.price, value) : digitsFor(a.market, value))}`;
   toast({ tone: 'alert', title, body, way, action: () => openMarket(a.market) }, 30_000);
   // The sound set in Settings, and a notice from the system when the page is out of sight (lib/alert-ring).
   void import('./alert-ring').then((m) => m.ring(a.id, title, body, () => openMarket(a.market)));
@@ -297,6 +307,8 @@ function onPrice(market: string, cur: number): void {
   last.set(market, cur);
   for (const a of state.alerts) {
     if (onClose(a.condition)) continue;
+    // MODIFIED by Clover Terminal: metric alerts are weighed on the server.
+    if (isMetricAlert(a)) continue;
     if (!a.active || a.market !== market || firing.has(a.id)) continue;
     const condition = a.condition as AlertCondition;
     // Every time: once fired, armed again when the price has gone back from the level.
@@ -338,7 +350,7 @@ function watch(): void {
       if (state.alerts.some((a) => a.active && onClose(a.condition))) void import('./rule-watch').then((m) => m.watchRules());
     });
     createEffect(() => {
-      const want = new Set(state.alerts.filter((a) => a.active && !onClose(a.condition)).map((a) => a.market));
+      const want = new Set(state.alerts.filter((a) => a.active && !onClose(a.condition) && !isMetricAlert(a)).map((a) => a.market));
       for (const [m, off] of subs) {
         if (!want.has(m)) {
           off();

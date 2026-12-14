@@ -8,7 +8,8 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { setOverlay } from '../app/ui';
 import { lastPrice } from '../engine/client';
-import { conditionLabel, CONDITIONS, onClose, rose } from '../lib/alert-rules';
+// MODIFIED by Clover Terminal: funding / open interest alert controls.
+import { conditionLabel, CONDITIONS, METRICS, metricDigits, metricUnit, onClose, rose } from '../lib/alert-rules';
 import { RuleAlertForm, type RuleFormValue } from '../components/RuleAlertForm';
 import { AccountCard } from '../components/Account';
 import { pageOnly } from '../lib/rule-text';
@@ -18,6 +19,7 @@ import {
   clearAlertLog,
   clearAlerts,
   createAlert,
+  createMetricAlert,
   createRuleAlert,
   createScriptAlert,
   editRuleAlert,
@@ -33,12 +35,13 @@ import {
   titleOf,
   unread,
 } from '../lib/alerts';
-import { api, errorText, type Alert, type AlertCondition, type AlertKind, type AlertScript } from '../lib/api';
+import { api, errorText, type Alert, type AlertCondition, type AlertKind, type AlertMetric, type AlertScript } from '../lib/api';
 import { useDismiss } from '../lib/dismiss';
 import { ExchangeLogo, exchangeOfVenue } from '../lib/exchanges';
 import { formatPrice } from '../lib/format';
 import { Icon } from '../lib/icons';
 import { parseMarket, symbolOf } from '../lib/markets';
+import { coinOf } from '../lib/liquidation-venues'; // MODIFIED by Clover Terminal: the coin for a metric alert.
 import { formatAlertTime } from '../lib/timezone';
 import { toast } from '../lib/toasts';
 import type { AlertSort, AlertsPanelState } from '../workspace/model';
@@ -61,11 +64,12 @@ const SORTS: { value: AlertSort; label: string }[] = [
   { value: 'state', label: 'Active first' },
 ];
 
-/** The alert being made or edited in the form: on a price, or on a rule over the chart's indicators. */
+/** The alert being made or edited in the form: on a price, a rule, a script, or a metric. */
 interface Form {
   id: number | null;
-  kind: 'price' | 'rule' | 'script';
+  kind: 'price' | 'rule' | 'script' | 'metric';
   market: string;
+  metric: AlertMetric;
   condition: AlertCondition;
   price: string;
   message: string;
@@ -77,6 +81,13 @@ interface Form {
   markets: string[] | null;
   script: AlertScript | null;
 }
+
+/** The coin behind a market, for a metric alert: its base, multiplier folded in. */
+const coinFor = (market: string): string => {
+  const ref = parseMarket(market);
+  if (!ref) return symbolOf(market).replace(/(USDT|USDC|FDUSD|BUSD|USD)$/, '');
+  return coinOf(ref.symbol.replace(/(USDT|USDC|FDUSD|BUSD|USD)$/, ''));
+};
 
 const failed = (what: string) => (e: unknown) => toast({ tone: 'warn', title: what, body: errorText(e) });
 
@@ -90,8 +101,8 @@ function MarketTag(props: { market: string }) {
 }
 
 /** Which way the price came to the level: green up, red down, nothing unknown. */
-function Way(props: { condition: AlertKind; level: number; startPrice: number | null }) {
-  const way = () => rose(props.condition, props.level, props.startPrice);
+function Way(props: { condition: AlertKind; level: number; startPrice: number | null; metric?: AlertMetric | null }) {
+  const way = () => rose(props.condition, props.level, props.startPrice, props.metric);
   return (
     <Show when={way() !== null}>
       <span class={way() ? 'bull' : 'bear'}>{way() ? '▲' : '▼'} </span>
@@ -158,13 +169,14 @@ export function AlertsPanel(props: { panel: AlertsPanelState }) {
     const market = marketOf(chart);
     const p = lastPrice(chart.id);
     const price = p && p.market === market ? formatPrice(p.price, digitsFor(market, p.price)).replaceAll(',', '') : '';
-    setForm({ id: null, kind: 'price', market, condition: 'crossing', price, message: '', chartId: chart.id, timeframe: timeframeOf(chart), rule: null, repeat: false, markets: null, script: null });
+    setForm({ id: null, kind: 'price', market, metric: 'funding', condition: 'crossing', price, message: '', chartId: chart.id, timeframe: timeframeOf(chart), rule: null, repeat: false, markets: null, script: null });
   };
   const edit = (a: Alert) => {
     const chart = targetChart();
     const chartId = chart && marketOf(chart) === a.market ? chart.id : null;
-    if (onClose(a.condition)) setForm({ id: a.id, kind: a.condition === 'script' ? 'script' : 'rule', market: a.market, condition: 'crossing', price: '', message: a.message ?? '', chartId, timeframe: a.timeframe ?? '1h', rule: a.rule ?? null, repeat: !!a.repeat, markets: a.markets ?? null, script: a.script ?? null });
-    else setForm({ id: a.id, kind: 'price', market: a.market, condition: a.condition as AlertCondition, price: String(a.price), message: a.message ?? '', chartId, timeframe: chart ? timeframeOf(chart) : '1h', rule: null, repeat: !!a.repeat, markets: null, script: null });
+    if (a.metric) setForm({ id: a.id, kind: 'metric', market: a.market, metric: a.metric, condition: a.condition as AlertCondition, price: String(a.price), message: a.message ?? '', chartId, timeframe: chart ? timeframeOf(chart) : '1h', rule: null, repeat: !!a.repeat, markets: null, script: null });
+    else if (onClose(a.condition)) setForm({ id: a.id, kind: a.condition === 'script' ? 'script' : 'rule', market: a.market, metric: 'funding', condition: 'crossing', price: '', message: a.message ?? '', chartId, timeframe: a.timeframe ?? '1h', rule: a.rule ?? null, repeat: !!a.repeat, markets: a.markets ?? null, script: a.script ?? null });
+    else setForm({ id: a.id, kind: 'price', market: a.market, metric: 'funding', condition: a.condition as AlertCondition, price: String(a.price), message: a.message ?? '', chartId, timeframe: chart ? timeframeOf(chart) : '1h', rule: null, repeat: !!a.repeat, markets: null, script: null });
   };
   /** What the rule form last wrote, null while it writes nothing. */
   const [ruleValue, setRuleValue] = createSignal<RuleFormValue | null>(null);
@@ -223,6 +235,20 @@ export function AlertsPanel(props: { panel: AlertsPanelState }) {
     if (f.kind === 'rule') return saveRule(f);
     if (f.kind === 'script') return saveScript(f);
     const price = Number(f.price.replaceAll(',', ''));
+    if (f.kind === 'metric') {
+      if (!Number.isFinite(price)) {
+        toast({ tone: 'warn', title: 'Enter a level' });
+        return;
+      }
+      try {
+        if (f.id === null) await createMetricAlert(f.market, f.metric, coinFor(f.market), f.condition, price, f.message.trim() || null, undefined, f.repeat);
+        else await editAlert(f.id, { condition: f.condition, price, message: f.message.trim() || null, repeat: f.repeat });
+        setForm(null);
+      } catch (e) {
+        failed(f.id === null ? 'Alert not created' : 'Alert not saved')(e);
+      }
+      return;
+    }
     if (!(price > 0)) {
       toast({ tone: 'warn', title: 'Enter a price above zero' });
       return;
@@ -369,45 +395,78 @@ export function AlertsPanel(props: { panel: AlertsPanelState }) {
                   <button type="button" classList={{ on: f().kind === 'script' }} onClick={() => setForm({ ...f(), kind: 'script' })}>
                     {tl('Script')}
                   </button>
+                  <button type="button" classList={{ on: f().kind === 'metric' }} onClick={() => setForm({ ...f(), kind: 'metric' })}>
+                    {tl('Funding / OI')}
+                  </button>
                 </span>
               </Show>
             </div>
             <Show
-              when={f().kind !== 'price'}
+              when={f().kind === 'metric'}
               fallback={
-                <>
-                  <label>
-                    {tl('Condition')}
-                    <select value={f().condition} onChange={(e) => setForm({ ...f(), condition: e.currentTarget.value as AlertCondition })}>
-                      <For each={CONDITIONS}>{(c) => <option value={c.value}>{tl(c.label)}</option>}</For>
-                    </select>
-                  </label>
-                  <label>
-                    {tl('Price')}
-                    <input inputmode="decimal" value={f().price} onInput={(e) => setForm({ ...f(), price: e.currentTarget.value })} />
-                  </label>
-                  <label>
-                    {tl('Trigger')}
-                    <select value={f().repeat ? 'every' : 'once'} onChange={(e) => setForm({ ...f(), repeat: e.currentTarget.value === 'every' })}>
-                      <option value="once">{tl('Only once')}</option>
-                      <option value="every">{tl('Every time')}</option>
-                    </select>
-                  </label>
-                  <Show when={f().repeat}>
-                    <div class="rl-note">{tl('Fires each time the price meets the level, at most once a minute; after each time, the price has to go 0.2% back from the level first.')}</div>
+                <Show
+                  when={f().kind !== 'price'}
+                  fallback={
+                    <>
+                      <label>
+                        {tl('Condition')}
+                        <select value={f().condition} onChange={(e) => setForm({ ...f(), condition: e.currentTarget.value as AlertCondition })}>
+                          <For each={CONDITIONS}>{(c) => <option value={c.value}>{tl(c.label)}</option>}</For>
+                        </select>
+                      </label>
+                      <label>
+                        {tl('Price')}
+                        <input inputmode="decimal" value={f().price} onInput={(e) => setForm({ ...f(), price: e.currentTarget.value })} />
+                      </label>
+                      <label>
+                        {tl('Trigger')}
+                        <select value={f().repeat ? 'every' : 'once'} onChange={(e) => setForm({ ...f(), repeat: e.currentTarget.value === 'every' })}>
+                          <option value="once">{tl('Only once')}</option>
+                          <option value="every">{tl('Every time')}</option>
+                        </select>
+                      </label>
+                      <Show when={f().repeat}>
+                        <div class="rl-note">{tl('Fires each time the price meets the level, at most once a minute; after each time, the price has to go 0.2% back from the level first.')}</div>
+                      </Show>
+                    </>
+                  }
+                >
+                  {/* Started afresh for each alert: the rows are its own, read once. */}
+                  <Show when={`${f().id} ${f().kind}`} keyed>
+                    <Show
+                      when={f().kind === 'script'}
+                      fallback={<RuleAlertForm market={f().market} chartId={f().chartId} timeframe={f().timeframe} rule={f().rule} repeat={f().repeat} markets={f().markets} onChange={setRuleValue} />}
+                    >
+                      <ScriptAlertForm market={f().market} chartId={f().chartId} timeframe={f().timeframe} script={f().script} repeat={f().repeat} markets={f().markets} onChange={setScriptValue} />
+                    </Show>
                   </Show>
-                </>
+                </Show>
               }
             >
-              {/* Started afresh for each alert: the rows are its own, read once. */}
-              <Show when={`${f().id} ${f().kind}`} keyed>
-                <Show
-                  when={f().kind === 'script'}
-                  fallback={<RuleAlertForm market={f().market} chartId={f().chartId} timeframe={f().timeframe} rule={f().rule} repeat={f().repeat} markets={f().markets} onChange={setRuleValue} />}
-                >
-                  <ScriptAlertForm market={f().market} chartId={f().chartId} timeframe={f().timeframe} script={f().script} repeat={f().repeat} markets={f().markets} onChange={setScriptValue} />
-                </Show>
-              </Show>
+              <label>
+                {tl('Metric')}
+                <select value={f().metric} onChange={(e) => setForm({ ...f(), metric: e.currentTarget.value as AlertMetric })}>
+                  <For each={METRICS}>{(m) => <option value={m.value}>{tl(m.label)}</option>}</For>
+                </select>
+              </label>
+              <label>
+                {tl('Condition')}
+                <select value={f().condition} onChange={(e) => setForm({ ...f(), condition: e.currentTarget.value as AlertCondition })}>
+                  <For each={CONDITIONS}>{(c) => <option value={c.value}>{tl(c.label)}</option>}</For>
+                </select>
+              </label>
+              <label>
+                {tl('Level')} ({metricUnit(f().metric)})
+                <input inputmode="decimal" value={f().price} onInput={(e) => setForm({ ...f(), price: e.currentTarget.value })} />
+              </label>
+              <label>
+                {tl('Trigger')}
+                <select value={f().repeat ? 'every' : 'once'} onChange={(e) => setForm({ ...f(), repeat: e.currentTarget.value === 'every' })}>
+                  <option value="once">{tl('Only once')}</option>
+                  <option value="every">{tl('Every time')}</option>
+                </select>
+              </label>
+              <div class="rl-note">{tl('The server checks this each 20 seconds from its recorded funding and open interest.')}</div>
             </Show>
             <label>
               {tl('Message')}
@@ -435,7 +494,7 @@ export function AlertsPanel(props: { panel: AlertsPanelState }) {
             {(a) => (
               <div class="al-row" classList={{ stopped: !a.active }} onClick={() => openMarket(a.market)}>
                 <div class="al-title">
-                  <Way condition={a.condition} level={a.price} startPrice={a.startPrice} />
+                  <Way condition={a.condition} level={a.price} startPrice={a.startPrice} metric={a.metric} />
                   {titleOf(a)}
                 </div>
                 <Show when={a.message}>
@@ -504,7 +563,7 @@ export function AlertsPanel(props: { panel: AlertsPanelState }) {
             {(l) => (
               <div class="al-row" onClick={() => openMarket(l.market)}>
                 <div class="al-title">
-                  <Way condition={l.condition} level={l.price} startPrice={l.startPrice} />
+                  <Way condition={l.condition} level={l.price} startPrice={l.startPrice} metric={l.metric} />
                   {titleOf(l)}
                 </div>
                 <Show when={l.text}>
@@ -517,7 +576,7 @@ export function AlertsPanel(props: { panel: AlertsPanelState }) {
                   <MarketTag market={l.market} />
                   <span class="dim">•</span>
                   <span>
-                    {onClose(l.condition) ? tl('Close') : `${conditionLabel(l.condition)} ${tl('at')}`} {formatPrice(l.value, digitsFor(l.market, l.value))}
+                    {onClose(l.condition) ? tl('Close') : `${conditionLabel(l.condition)} ${tl('at')}`} {formatPrice(l.value, l.metric ? metricDigits(l.price, l.value) : digitsFor(l.market, l.value))} {l.metric ? metricUnit(l.metric) : ''}
                   </span>
                   <span class="dim">• {formatAlertTime(l.time)}</span>
                 </div>

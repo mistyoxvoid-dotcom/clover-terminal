@@ -152,7 +152,7 @@ async fn read(pool: &deadpool_postgres::Pool) -> anyhow::Result<Vec<Watched>> {
     let rows = client
         .query(
             "SELECT a.id, a.owner, a.market, a.condition, a.price, a.repeat, a.armed FROM alert a
-             WHERE a.active AND a.condition NOT IN ('rule', 'script')
+             WHERE a.active AND a.condition NOT IN ('rule', 'script') AND a.metric IS NULL
                AND (EXISTS (SELECT 1 FROM account c WHERE c.owner = a.owner)
                     OR EXISTS (SELECT 1 FROM telegram_chat t WHERE t.owner = a.owner)
                     OR EXISTS (SELECT 1 FROM discord_user d WHERE d.owner = a.owner))

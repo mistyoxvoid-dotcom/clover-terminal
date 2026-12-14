@@ -2,7 +2,7 @@
  * When a price alert fires, and how it is named — the usual conditions and
  * wording: `ETHFIUSDT.P Crossing 0.6223`.
  */
-import type { AlertCondition, AlertKind, AlertRule } from './api';
+import type { AlertCondition, AlertKind, AlertMetric, AlertRule } from './api';
 import { formatPrice } from './format';
 import { isPerp, symbolOf } from './markets';
 
@@ -15,6 +15,28 @@ export const CONDITIONS: { value: AlertCondition; label: string }[] = [
 ];
 
 export const conditionLabel = (c: AlertKind): string => (c === 'rule' ? 'Rule' : c === 'script' ? 'Script' : (CONDITIONS.find((x) => x.value === c)?.label ?? c));
+
+// MODIFIED by Clover Terminal: funding / open interest alerts and their units.
+export const METRICS: { value: AlertMetric; label: string; unit: string }[] = [
+  { value: 'funding', label: 'Funding', unit: '%/8h' },
+  { value: 'open_interest', label: 'Open interest', unit: 'coins' },
+];
+
+export const metricOf = (a: { metric?: AlertMetric | null }): AlertMetric | null => a.metric ?? null;
+export const isMetricAlert = (a: { metric?: AlertMetric | null }): boolean => !!a.metric;
+export const metricUnit = (m: AlertMetric | null | undefined): string => (m === 'funding' ? '%/8h' : m === 'open_interest' ? 'coins' : '');
+// MODIFIED by Clover Terminal: a metric value is written with few digits.
+export const metricDigits = (level: number, value?: number): number => {
+  const big = Math.max(Math.abs(level), Math.abs(value ?? 0));
+  return big >= 10_000 ? 0 : big >= 100 ? 2 : big >= 1 ? 4 : 6;
+};
+
+export const formatMetric = (v: number, digits?: number): string => {
+  const s = formatPrice(v, digits);
+  if (!digits || !s.includes('.')) return s;
+  // MODIFIED by Clover Terminal: a metric level trims trailing zeros.
+  return s.replace(/0+$/, '').replace(/\.$/, '');
+};
 
 /** Whether an alert is weighed at bar closes, a rule's or a script's, rather than on a price. */
 export const onClose = (c: AlertKind): boolean => c === 'rule' || c === 'script';
@@ -65,8 +87,15 @@ export function rearms(condition: AlertCondition, level: number, cur: number): b
  * above the market and reaching it is a rise — and without that the condition
  * does, leaving a bare crossing with nothing to say.
  */
-export function rose(condition: AlertKind, level: number, startPrice: number | null): boolean | null {
+export function rose(condition: AlertKind, level: number, startPrice: number | null, metric?: AlertMetric | null): boolean | null {
   if (onClose(condition)) return null;
+  // MODIFIED by Clover Terminal: a metric alert's level is in the metric's unit.
+  if (metric) {
+    if (startPrice !== null && startPrice !== level) return startPrice < level;
+    if (condition === 'greater' || condition === 'crossing_up') return true;
+    if (condition === 'less' || condition === 'crossing_down') return false;
+    return null;
+  }
   if (startPrice !== null && startPrice !== level) return startPrice < level;
   if (condition === 'greater' || condition === 'crossing_up') return true;
   if (condition === 'less' || condition === 'crossing_down') return false;
@@ -77,7 +106,9 @@ export function rose(condition: AlertKind, level: number, startPrice: number | n
 export const tvName = (market: string): string => (isPerp(market) ? `${symbolOf(market)}.P` : symbolOf(market));
 
 /** `BTCUSDT.P Crossing 75000`; a rule alert `BTCUSDT.P 4h · RSI 14 Crossing Down 30`, one on a watchlist `12 markets 4h · …`. */
-export function alertTitle(a: { market: string; condition: AlertKind; price: number; markets?: string[] | null } & AlertRule, digits?: number): string {
+export function alertTitle(a: { market: string; condition: AlertKind; price: number; markets?: string[] | null; metric?: AlertMetric | null; coin?: string | null } & AlertRule, digits?: number): string {
   if (onClose(a.condition)) return `${a.markets ? `${a.markets.length} markets` : tvName(a.market)} ${a.timeframe ?? ''} · ${a.title ?? a.rule ?? ''}`;
+  // MODIFIED by Clover Terminal: a metric title names the metric and unit.
+  if (a.metric) return `${a.coin ?? tvName(a.market)} ${a.metric === 'funding' ? 'Funding' : 'Open interest'} ${conditionLabel(a.condition)} ${formatMetric(a.price, digits ?? metricDigits(a.price))} ${metricUnit(a.metric)}`;
   return `${tvName(a.market)} ${conditionLabel(a.condition)} ${formatPrice(a.price, digits)}`;
 }

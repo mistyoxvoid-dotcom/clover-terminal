@@ -1,8 +1,11 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Handoff — Clover Terminal (macOS)
 
-State at the last commit on `main`: the four small items below are
-the newest commits, Item 3's follow-up fix (`03ccc50`) on top of
+State at the last commit on `main`: the funding and open interest
+alerts feature (`384ccd9`) and its trigger guard (`cb5f600`) are
+the newest commits, on top of `041751e` (messenger bait) and
+`e1f1639` (correlation Enter). The four small items below them are
+on top of
 them, on top of audit feature C (correlation
 matrix panel), feature B (script and drawing library), feature A
 (funding/OI heat mode) and Step 0 (`fc706ce`, live audit numbers and
@@ -24,6 +27,17 @@ is the newest one below when present.
 
 ## Commits (newest first)
 
+- `cb5f600` Guard fix — Refuse a page-reported trigger on a funding
+  or open interest alert. The trigger endpoint now answers 400 for
+  one, so a stale page can never fire it on price.
+- `384ccd9` Funding and open interest alerts — the server checks the
+  recorded funding and open interest rows every 20 seconds
+  (`metric_watch`, migration V65) and fires through the shared
+  trigger path. See FEATURES.md row D.
+- `041751e` — Refuse messages that pose as the old brand's support
+  too. The messenger bait list now also names the old brand.
+- `e1f1639` — Add a pasted symbol list to correlation on Enter.
+  A list on Enter appends to the symbols, like a paste.
 - `03ccc50` Item 3 follow-up — Never name a saved chart picture
   from a different chart. The native answer no longer falls back
   to the first visible chart when a chosen panel's box is missing.
@@ -205,6 +219,19 @@ Final rebuild from HEAD `03ccc50`: `./macos/build.sh` exit 0,
 universal binary, brand-check exit 0 (`passed: 3 binaries, the web
 pages and Info.plist hold no old name`, no user-agent line left).
 Nothing is pushed.
+
+## Funding and open interest alerts (2026-12-15)
+
+Built in `384ccd9`, guarded in `cb5f600`. Live-tested in the
+running app (new build, Browser preview): the API funding alert
+just below the latest recorded rate fired with a `metric: funding`
+log line, the open interest control stayed active, and the panel's
+"ETH Funding Greater Than 0.05 %/8h" stayed Active after 30
+seconds. The first panel run (before the guard) fired that far
+alert at the ETH price; the probe then got HTTP 400 with no log
+line. Server tests: 243 passed. Web tests: 406 passed. Rebuild
+from HEAD `cb5f600`: exit 0, brand-check exit 0. Test alerts
+deleted. Nothing is pushed.
 
 ## Build
 

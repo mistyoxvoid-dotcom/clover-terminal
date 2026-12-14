@@ -1,4 +1,5 @@
 //! tradoor-ingest — keeping candle history on disk.
+// MODIFIED by Clover Terminal (Item 4): the user agent now reads clover-terminal/<version>.
 //!
 //! Minutes are the source of truth. They come from Binance's published archives
 //! where those exist (one checksummed zip per month instead of dozens of REST
@@ -171,7 +172,7 @@ fn archive_ticks(csv: &str) -> Result<(TickCandles, usize), IngestError> {
 impl Ingest {
     pub fn new(data: DataDir, config: Config) -> Result<Self, IngestError> {
         let http = reqwest::Client::builder()
-            .user_agent(concat!("tradoor/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("clover-terminal/", env!("CARGO_PKG_VERSION")))
             .timeout(Duration::from_secs(90))
             .build()
             .map_err(|e| IngestError::Http(e.to_string()))?;

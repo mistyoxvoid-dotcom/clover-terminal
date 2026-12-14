@@ -1,4 +1,5 @@
 //! Aggregated open interest: one coin's open interest on every venue that
+// MODIFIED by Clover Terminal (Item 4): the user agent now reads clover-terminal/<version>.
 //! lists it, summed, in coins.
 //!
 //! Only some exchanges publish an open interest history, and none of them for
@@ -289,7 +290,7 @@ pub struct Http {
 
 impl Http {
     pub fn new(doh: &Arc<crate::dns::Doh>) -> anyhow::Result<Self> {
-        let client = reqwest::Client::builder().dns_resolver(doh.resolver()).user_agent(concat!("tradoor/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(15)).build()?;
+        let client = reqwest::Client::builder().dns_resolver(doh.resolver()).user_agent(concat!("clover-terminal/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(15)).build()?;
         Ok(Self { client })
     }
 

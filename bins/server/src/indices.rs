@@ -1,4 +1,5 @@
 //! Series this server works out itself, under the `index` venue: the crypto
+// MODIFIED by Clover Terminal (Item 4): the user agent now reads clover-terminal/<version>.
 //! market's capitalisation and its parts, under the names traders know them
 //! by (TOTAL, TOTAL2, BTC.D…), and the VIX.
 //!
@@ -161,7 +162,7 @@ struct Caps {
 
 impl Indices {
     pub fn start(pool: deadpool_postgres::Pool, doh: &Arc<Doh>, data_dir: &Path) -> anyhow::Result<Arc<Self>> {
-        let http = reqwest::Client::builder().dns_resolver(doh.resolver()).user_agent(concat!("tradoor/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(30)).build()?;
+        let http = reqwest::Client::builder().dns_resolver(doh.resolver()).user_agent(concat!("clover-terminal/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(30)).build()?;
         let indices = Arc::new(Self {
             pool,
             http,

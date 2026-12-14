@@ -1,4 +1,5 @@
 //! The market catalogue a symbol search offers: every tradable spot and
+// MODIFIED by Clover Terminal (Item 4): the user agent now reads clover-terminal/<version>.
 //! perpetual market on Binance, Bybit, OKX, Bitget, Hyperliquid (trade.xyz's
 //! stocks and indices with its coins), Kraken, Lighter, Gate, Aster, HTX,
 //! Bitfinex, Bitstamp, BingX, KuCoin, Crypto.com, HashKey, Poloniex, BloFin, Bitunix, MEXC,
@@ -85,7 +86,7 @@ struct Response<'a> {
 
 impl Catalog {
     pub fn new(binance_spot_rest: String, doh: &std::sync::Arc<crate::dns::Doh>) -> anyhow::Result<Self> {
-        let http = reqwest::Client::builder().dns_resolver(doh.resolver()).user_agent(concat!("tradoor/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(30)).build()?;
+        let http = reqwest::Client::builder().dns_resolver(doh.resolver()).user_agent(concat!("clover-terminal/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(30)).build()?;
         Ok(Self { http, binance_spot_rest, state: Mutex::new(None), refreshing: Mutex::new(()), indices: std::sync::OnceLock::new() })
     }
 

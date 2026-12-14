@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 
+# MODIFIED by Clover Terminal (Item 4): the user agent sent to the exchanges now reads clover-terminal/<version>, so there is no tradoor/<version> entry left.
 # Internal names we keep on purpose. Each one is below a name a user could see,
 # or a name another program knows us by, so changing it buys nothing and breaks
 # something: the server's headers, the browser's stored data, the exchange's
@@ -49,7 +50,6 @@ IDENTIFIERS = [
     ("tradoor-server", "helper program name"),
     ("tradoor-recorder", "helper program name"),
     ("tradoor-backfill", "helper program name"),
-    (r"tradoor/\d+\.\d+\.\d+", "user agent sent to the exchanges"),
     ("tradoor-messenger", "salt for the messenger's message signatures"),
     ("/stream/tradoor", "Orderly's websocket path"),
 ]

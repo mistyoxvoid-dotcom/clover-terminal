@@ -1,4 +1,5 @@
 //! A footprint's history: hours of volume by price, kept for good.
+// MODIFIED by Clover Terminal (Item 4): the user agent now reads clover-terminal/<version>.
 //!
 //! Minutes are trimmed after a month (footprint.rs). Before they go, each hour
 //! of them is added up into a row of its own, and hours are what a chart of
@@ -127,7 +128,7 @@ pub fn start(pool: deadpool_postgres::Pool, doh: &Arc<Doh>, data_dir: PathBuf, h
     }
     let http = reqwest::Client::builder()
         .dns_resolver(doh.resolver())
-        .user_agent(concat!("tradoor/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("clover-terminal/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(1_800))
         .build()?;
     tracing::info!(?asked, "reading footprint history from the archive");

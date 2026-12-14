@@ -1,4 +1,5 @@
 //! The liquidation map: where the positions opened over a window would be
+// MODIFIED by Clover Terminal (Item 4): the user agent now reads clover-terminal/<version>.
 //! liquidated, exchange by exchange, as a ladder of prices.
 //!
 //! No exchange publishes where its open positions sit, so this is a model built
@@ -285,7 +286,7 @@ pub struct LiqMap {
 
 impl LiqMap {
     pub fn new(doh: &Arc<crate::dns::Doh>, data: DataDir) -> anyhow::Result<Arc<Self>> {
-        let http = reqwest::Client::builder().dns_resolver(doh.resolver()).user_agent(concat!("tradoor/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(20)).build()?;
+        let http = reqwest::Client::builder().dns_resolver(doh.resolver()).user_agent(concat!("clover-terminal/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(20)).build()?;
         let map = Arc::new(Self { http, data, prices: Mutex::new(HashMap::new()), maps: Mutex::new(HashMap::new()), working: tokio::sync::Mutex::new(()) });
         // BTC and ETH are asked for most: their month of prices is read before anyone waits on it.
         for coin in ["BTC", "ETH"] {

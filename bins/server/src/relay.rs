@@ -1,4 +1,5 @@
 //! The exchanges, for browsers that cannot reach them.
+// MODIFIED by Clover Terminal (Item 4): the user agent now reads clover-terminal/<version>.
 //!
 //! The browser talks to the exchanges itself; this server is not on that
 //! path. But on networks that block the exchanges' names — a phone on an
@@ -167,7 +168,7 @@ impl Relay {
         // A market data call answers; it never sends the server on elsewhere.
         let http = reqwest::Client::builder()
             .dns_resolver(doh.resolver())
-            .user_agent(concat!("tradoor/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("clover-terminal/", env!("CARGO_PKG_VERSION")))
             .timeout(Duration::from_secs(20))
             .redirect(reqwest::redirect::Policy::none())
             .build()?;

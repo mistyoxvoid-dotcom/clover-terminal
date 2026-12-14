@@ -64,6 +64,9 @@ Keychain prompt during the build — allow it, or the build waits.
    Quit while hidden **is** fixed and live-tested (`4a2205e`); the
    recorder **is** hand-tested on a real keyboard now
    (Control+Option+G, shown as `⌃⌥G`, hide/show from another app).
+   Later retest also passed: an outside quit request while hidden
+   (after the deferred ask was cancelled, and also right after
+   hiding) ended the app and stopped the server.
    Retest after this fix also passed: a legacy Carbon-bits value was
    converted on read, the hidden app stayed alive past the old ~3s
    deferred end, and Cmd+Q while hidden and quit while visible both

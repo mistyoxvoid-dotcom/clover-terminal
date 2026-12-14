@@ -104,21 +104,31 @@ export function CorrelationPanel(props: { panel: CorrelationPanelState }) {
 
   const setSymbolsFromText = (text: string) => {
     const venue = venueOf(symbols(), parseMarket(p.market)?.venue ?? 'binance-perp');
-    const found: string[] = [];
+    const current = symbols();
+    const fresh: string[] = [];
+    const dup: string[] = [];
     const bad: string[] = [];
     for (const tok of text.split(/[\s,;]+/).filter(Boolean)) {
       const m = marketForSymbol(tok, venue);
       if (m) {
-        if (!found.includes(m)) found.push(m);
+        if (current.includes(m) || fresh.includes(m)) dup.push(short(m));
+        else fresh.push(m);
       } else bad.push(tok);
     }
-    if (found.length > MAX_SYMBOLS) {
-      toast({ tone: 'warn', title: tlf('At most {0} symbols', MAX_SYMBOLS) });
+    if (!fresh.length) {
+      if (dup.length) toast({ tone: 'info', title: tl('Those symbols are already here') });
+      else if (bad.length) toast({ tone: 'warn', title: tlf('{0} not a market here', bad.join(', ')) });
+      setDraft('');
       return;
     }
+    const room = MAX_SYMBOLS - current.length;
+    const add = fresh.slice(0, Math.max(0, room));
+    const skipped = fresh.slice(add.length);
+    if (skipped.length) toast({ tone: 'warn', title: tlf('At most {0} symbols — {1} not added', MAX_SYMBOLS, skipped.map(short).join(', ')) });
     if (bad.length) toast({ tone: 'warn', title: tlf('{0} not a market here', bad.join(', ')) });
-    if (found.length >= MIN_SYMBOLS) update({ symbols: found });
-    else if (found.length === 1) toast({ tone: 'warn', title: tl('A correlation needs at least two symbols') });
+    if (dup.length) toast({ tone: 'info', title: tlf('{0} already here', [...new Set(dup)].join(', ')) });
+    setDraft('');
+    update({ symbols: [...current, ...add] });
   };
 
   const run = async () => {

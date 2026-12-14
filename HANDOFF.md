@@ -265,6 +265,81 @@ endpoint itself answers in 2 ms) and DOM & Tape (DOM canvas and
 tape rows). The footprint endpoint was checked directly: 200 in
 0.002 s. Nothing is pushed.
 
+## Layouts menu in the built app (2026-12-15)
+
+A later report said the Layouts tab in the built macOS app did
+not work: the menu opened, but a click in it did nothing. The
+same web build worked in a normal browser, so the page logic was
+not the cause. The cause was the native shell: it answered none
+of the page's dialog, file-choice or download asks, so every
+click that needed one stalled with no visible effect.
+
+- Native handlers (`ebd7e28`): `macos/Sources/AppDelegate.swift`
+  now answers the page's confirm, prompt and alert asks with
+  macOS boxes, opens a macOS open panel for file inputs (JSON
+  only, as the pages accept), and writes downloads through a
+  save panel (`WKDownloadDelegate`: the page's file name,
+  Downloads folder, macOS asks before overwrite).
+- Download policy (`41ff612`): the first handler commit still
+  cancelled blob downloads. The navigation policy now answers
+  `.download` when the action should perform a download, so
+  Export JSON files (layout, Frost Script, drawing) reach the
+  save panel instead of vanishing.
+- Rebuilt after both commits; brand check passed; health
+  `{"db":true,"local":true,"ok":true}`.
+
+Live in the native app, through the real UI:
+
+- All four recommended layouts (Classic, Multi-timeframe, Order
+  flow, DOM & Tape): each showed its confirm box and applied on
+  OK.
+- Export JSON: the save panel opened ("Save As:
+  clover-dom-tape", Downloads) and `~/Downloads/clover-dom-tape.json`
+  (10,672 bytes, name "DOM & Tape", root `split`) landed on disk.
+- Import JSON: the macOS open panel opened; an edited copy
+  (name "Imported Layout Test") was chosen, confirmed
+  ("Open Imported Layout Test? The layout in use is replaced…")
+  and applied. The file differs from the export only by `name`,
+  so the change came from the real file.
+- Save the layout in use: the native prompt "Save this layout
+  as" answered, the save completed (toast seen), and the Saved
+  list showed "Imported Layout Test — saved 2026-12-15 02:14".
+  The exact typed name was not confirmed (automation typed into
+  the command palette instead), so treat the name as unverified.
+- Saved load: clicking the saved row showed "Open Imported Layout
+  Test? …", and OK applied it and closed the menu. Delete (the
+  × button) was not reached: no synthetic click on the row's
+  right end produced the delete confirm, so delete stays
+  unverified. There is no rename UI for saved layouts.
+- Number tabs 1-4 and "+": each click lit the right tab (the
+  green run moved to the clicked tab), and "+" made a lit 5th
+  tab. The 5th test desktop was not closed (its right-click
+  menu never opened under automation); it is a leftover empty
+  desktop. Right-click on a tab is expected to show Rename /
+  Close desktop, but that menu was not seen live.
+- Library (Frost Script/drawing): Import file opened the real
+  macOS panel (JSON only); `clover-script-finaltest.json`
+  (edited to name "ImportDialogTest", source
+  `plot(volume, "V")`) opened the editor seeded unsaved with
+  exactly that name and source; Save stored it (the Library
+  then listed "ImportDialogTest"). Export opened the save
+  panel ("Save As: clover-script-importdialogtest",
+  Downloads) and wrote a real file with fields `{app, format,
+  version, name, source, about, tags, exportedAt}`. Drawing
+  export/import were not re-run live; they use the same blob
+  download and file input, so the same handlers cover them.
+
+Honest note on earlier Library tests: the Dec 14 files
+`clover-script-finaltest.json` and `clover-drawing-libtpo.json`
+in Downloads cannot have come through a real native file
+dialog, because none existed then. Those earlier tests fed
+exported text through the page's own input in a browser
+preview; only the tests above went through the real macOS
+dialogs. No web-view console is available in the native app
+(no `WKWebView` console log under `~/Library/Logs/Clover/`);
+the browser console showed only the expected local-sign-in
+401s. Nothing is pushed.
+
 ## Build
 
 ```sh

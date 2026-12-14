@@ -233,6 +233,38 @@ line. Server tests: 243 passed. Web tests: 406 passed. Rebuild
 from HEAD `cb5f600`: exit 0, brand-check exit 0. Test alerts
 deleted. Nothing is pushed.
 
+## Layout fix and optimisation (2026-12-15)
+
+The recommended layouts looked broken: DOM & Tape saved its
+layout but the DOM and tape panels stayed blank, and their tabs
+never loaded. Cause: a page left open across a rebuild asks for
+chunks that were replaced; the server answered those missing
+`/assets/...js` files with the index page (200, `text/html`), so
+the import hung or failed quietly and showed nothing; a hung
+chunk import never timed out at all. A fresh tab on the new build
+always worked.
+
+- Layout fix (`902953a`): a lazy import now fails after 15 s into
+  the Reload box (`lib/lazy.tsx`), and the server answers 404 for
+  a missing `/assets` file (`bins/server/src/api.rs`), so a stale
+  page fails fast and its Reload button loads the current build.
+- Optimisation (`a4a47f6`): hidden tabs asked the server every 30
+  s (alerts), 60 s (signals, health) and 30 s (workspace), and a
+  stalled read could hold a connection for minutes. The alerts,
+  signals and health polls now run only while the tab is on
+  screen and catch up when it shows; `everyVisible` runs at once,
+  so the liquidations panel no longer loads twice. Web tests: 406
+  passed.
+
+Rebuilt from HEAD `a4a47f6`: exit 0, brand check passed. Live on
+the new build (index-xF6YWmo6.js): missing and old chunks answer
+404, a real file 200; all four recommended layouts render —
+Classic, Multi-timeframe, Order flow (footprint fetched 200 and
+drawn; the old 12 s hang was the same stale-tab stall, the
+endpoint itself answers in 2 ms) and DOM & Tape (DOM canvas and
+tape rows). The footprint endpoint was checked directly: 200 in
+0.002 s. Nothing is pushed.
+
 ## Build
 
 ```sh

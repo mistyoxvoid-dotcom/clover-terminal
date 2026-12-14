@@ -40,3 +40,8 @@ the update zip from the URL in the feed. See `docs/RELEASING.md`.
 No new outbound connection. The app watches the network path and Mac wake
 locally only; on those moments it asks the page to prove its live
 connections. No reload happens and no page state is cleared.
+
+## Chart screenshot (feature 8)
+
+No new outbound connection. The picture is taken inside the app from the
+web view and saved or copied locally; nothing is sent anywhere.

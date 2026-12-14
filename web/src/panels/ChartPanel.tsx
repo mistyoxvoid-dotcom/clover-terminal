@@ -2078,6 +2078,9 @@ export function ChartPanel(props: { panel: ChartPanelState; training?: TrainingC
 
         <div
           ref={box}
+          // MODIFIED by Clover Terminal (feature 8): the native File menu
+          // finds this chart's area by panel id for a chart screenshot.
+          data-clover-panel={id}
           class="canvasbox"
           classList={{ 'replay-picking': replayPicking(), 'price-picking': !!pricePick() }}
           style={{ cursor: pricePick() ? 'crosshair' : cursor() }}

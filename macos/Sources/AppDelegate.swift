@@ -682,6 +682,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         appMenu.addItem(withTitle: "Quit Clover Terminal", action: #selector(quitApp(_:)), keyEquivalent: "q").target = self
         appItem.submenu = appMenu
 
+        // MODIFIED by Clover Terminal (feature 8): File menu for chart
+        // screenshot export (save / copy). No watermark is added.
+        let fileItem = NSMenuItem()
+        main.addItem(fileItem)
+        let fileMenu = NSMenu(title: "File")
+        let saveChart = fileMenu.addItem(withTitle: "Save Chart Image…", action: #selector(saveChartImage(_:)), keyEquivalent: "")
+        saveChart.target = self
+        let copyChart = fileMenu.addItem(withTitle: "Copy Chart Image", action: #selector(copyChartImage(_:)), keyEquivalent: "")
+        copyChart.target = self
+        fileItem.submenu = fileMenu
+
         let editItem = NSMenuItem()
         main.addItem(editItem)
         let editMenu = NSMenu(title: "Edit")
@@ -888,6 +899,86 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     // MODIFIED by Clover Terminal (feature 4): Sparkle entry point.
     @objc private func checkForUpdates(_ sender: Any?) {
         updater.checkForUpdates()
+    }
+
+    // MARK: - Chart screenshot (feature 8)
+
+    /// Ask the page where the focused chart is and what to name the file,
+    /// then take a native snapshot at the backing scale and crop to it.
+    /// No title or mark is drawn: the picture is the chart as displayed.
+    @objc private func saveChartImage(_ sender: Any?) {
+        captureChart(toPasteboard: false)
+    }
+
+    @objc private func copyChartImage(_ sender: Any?) {
+        captureChart(toPasteboard: true)
+    }
+
+    private func captureChart(toPasteboard: Bool) {
+        webView.evaluateJavaScript(
+            "window.dispatchEvent(new Event('clover-chart-info')); window.__cloverChartInfo || null",
+            completionHandler: { [weak self] result, _ in
+                guard let self else { return }
+                guard let info = result as? [String: Any],
+                      let rectDict = info["rect"] as? [String: Any],
+                      let x = (rectDict["x"] as? NSNumber)?.doubleValue,
+                      let y = (rectDict["y"] as? NSNumber)?.doubleValue,
+                      let w = (rectDict["width"] as? NSNumber)?.doubleValue,
+                      let h = (rectDict["height"] as? NSNumber)?.doubleValue,
+                      w > 0, h > 0
+                else {
+                    self.presentChartError("No chart to save. Open a chart first, then try again.")
+                    return
+                }
+                let fileName = (info["fileName"] as? String) ?? "clover chart.png"
+                let cssRect = NSRect(x: x, y: y, width: w, height: h)
+                self.takeChartSnapshot(cssRect: cssRect, fileName: fileName, toPasteboard: toPasteboard)
+            })
+    }
+
+    private func takeChartSnapshot(cssRect: NSRect, fileName: String, toPasteboard: Bool) {
+        let config = WKSnapshotConfiguration()
+        config.rect = cssRect
+        webView.takeSnapshot(with: config) { [weak self] image, _ in
+            guard let self, let image else {
+                self?.presentChartError("The chart picture could not be taken.")
+                return
+            }
+            guard let tiff = image.tiffRepresentation,
+                  let bitmap = NSBitmapImageRep(data: tiff),
+                  let png = bitmap.representation(using: .png, properties: [:])
+            else {
+                self.presentChartError("The chart picture could not be made.")
+                return
+            }
+            if toPasteboard {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setData(png, forType: .png)
+            } else {
+                let panel = NSSavePanel()
+                panel.title = "Save Chart Image"
+                panel.nameFieldStringValue = fileName
+                panel.allowedContentTypes = [.png]
+                panel.canCreateDirectories = true
+                panel.directoryURL = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
+                if panel.runModal() == .OK, let url = panel.url {
+                    do {
+                        try png.write(to: url)
+                    } catch {
+                        self.presentChartError("The picture could not be saved: \(error.localizedDescription)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func presentChartError(_ message: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Chart image"
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
 }

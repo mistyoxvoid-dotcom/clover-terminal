@@ -1,8 +1,8 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Handoff — Clover Terminal (macOS)
 
-State at the last commit on `main`: feature 7 (App Nap / reconnect) is
-the newest commit below. Feature 6 (launch at login) is under it. Nothing is pushed.
+State at the last commit on `main`: feature 8 (chart screenshot)
+is the newest commit below. Features 6–7 are under it. Nothing is pushed.
 The five native features are committed one per commit on top of the
 earlier brand/profile work, with a review fix on top. Feature 5 is now
 Working: the user hand-tested the recorder on a real keyboard
@@ -13,8 +13,9 @@ is the newest one below when present.
 
 ## Commits (newest first)
 
-- Feature 7 (this batch) — App Nap guard + wake/network reconnect;
-  see FEATURES.md row 7.
+- Feature 8 (this batch) — File → chart screenshot export;
+  see FEATURES.md row 8.
+- Feature 7 — App Nap guard + wake/network reconnect; see FEATURES.md row 7.
 - Feature 6 — launch at login; see FEATURES.md row 6.
   On/off read back live (checkbox, defaults mirror, sfltool
   [enabled/disabled]); a real log out/log in was not tested, a

@@ -12,12 +12,15 @@
  * sockets prove themselves or are replaced, and the page carries on.
  */
 import { wake } from '../engine/reach';
+import { wireNativeChart } from './native-chart';
 
 /** Wire once from the shell bridge; safe to call more than once. */
 let wired = false;
 export function wireNativeReconnect(): void {
   if (wired || typeof window === 'undefined') return;
   wired = true;
+  // MODIFIED by Clover Terminal (feature 8): File → chart screenshot.
+  wireNativeChart();
   const probe = () => {
     try {
       wake();

@@ -1,7 +1,7 @@
 # Audit: data for funding/OI heatmap, correlation, layouts and Frost Scripts
 
-Date: 14 December 2026. State: audit only. Nothing is built. Nothing in the
-app is changed by this document.
+Date: 14 December 2026. State: audit only. Nothing was built from this
+audit at audit time. Nothing in the app was changed by this document.
 
 How this audit was done: the code was read. On 14 December 2026 the app was
 not running (`curl` to `/api/health` on 127.0.0.1:8080 was empty, and no
@@ -10,6 +10,30 @@ Numbers that need a running server or a live database — how many markets are
 tracked right now, how deep the locally stored history goes for each coin —
 are marked "not checked live". Everything else is from code, migrations and
 the existing docs (`docs/NETWORK.md`, `docs/architecture.md`).
+
+Live check on 14 December 2026 (Step 0, app started read-only):
+
+- Tracked markets: **0 rows** in `tracked_market` (0 enabled). The recorder
+  on this install therefore keeps no candles current. The disk archive holds
+  only series files: 37 `.tdc.gz` files under `series/index/IHSG/1d/`
+  (1990–2026). There are no venue candle partitions on disk.
+- Live `/api/history`: `{"markets":[]}` — empty. The endpoint lists markets
+  that have an on-disk manifest; this install has none for venues, so the
+  list is empty. This confirms zero tracked/archived venue markets.
+- Funding depth on this install: BTC/ETH/SOL/XAU, 964–966 hourly rows each
+  in the `funding` table, 2026-11-14 to 2026-12-14 (30 days, as coded).
+  Archive files: 13 files under `metrics/funding/` (months 2026-11/12).
+- OI depth: BTC/ETH 15 venues, 50,651 rows each, 2026-11-09 to 2026-12-14
+  in the table; SOL 13 venues, XAU 6 venues. Archive files: 57 under
+  `metrics/open-interest/`, BTC hourly back to **2025-12** (about 12.5
+  months). Live `/api/funding` and `/api/open-interest` with
+  `coin&from&to&step=<ms>` return real series (verified).
+- `/api/heatmap/markets` live: Binance perp BTCUSDT/ETHUSDT/SOLUSDT,
+  `keptDays:365`.
+- `/api/community` live (no auth): HTTP 200 `{"scripts":[]}`. Code check:
+  `bins/server/src/scripts.rs` `community()` reads only the local
+  Postgres `frost_script`/`account_username` tables. It makes no outbound
+  call and contacts no Tradoor-hosted service. See `docs/NETWORK.md`.
 
 For each feature: what data exists, what is missing, what it would cost,
 whether it can be built without new network calls or new paid services, and
@@ -89,7 +113,8 @@ Frost Scripts can already read the recorded series: `oi`, `funding`,
   fetches.
 - Funding and OI depth is small: 30 days backfilled for funding, up to ~400
   days filed hourly for OI (Bybit hourly ~365 days is the deepest venue
-  backfill). Not checked live: a fresh install's actual rows and file counts.
+  backfill). Live on this install: funding 2026-11-14→2026-12-14 (30 days);
+  OI table from 2026-11-09, BTC hourly files back to 2025-12.
 
 ### What it would cost
 
@@ -153,8 +178,8 @@ after a successful download) or by hand in the database. So, to answer the
 question directly: **no, the recorder does not keep candles for symbols the
 user has not opened** — unless such a symbol was backfilled with `--track`.
 A symbol first opened in a chart is fetched live over REST and cached in the
-browser, but it is not added to `tracked_market` by opening it. Not checked
-live: how many markets any given install actually tracks.
+browser, but it is not added to `tracked_market` by opening it. Live on this
+install: 0 tracked markets.
 
 **Correlation today.** There is no correlation panel in the web app. Frost has
 a built-in two-series `correlation(x, y, n)` (`crates/frost-script`,
@@ -364,8 +389,6 @@ new service, no new endpoint required for version one.
   names. Renaming them would orphan existing user data, so they stay; they
   are never user-visible. `brand-check.py` must still pass, and any edited
   Tradoor file must be marked "MODIFIED by Clover Terminal".
-- **Not checked live:** with the app not running at audit time, the exact
-  tracked-market count, stored funding/OI depth on this install, and live
-  `/api/history` output were not verified at runtime. If desired, starting
-  the built app read-only would confirm those three numbers without changing
-  anything.
+- **Live check:** the three runtime items above are now filled in (Step 0,
+  14 December 2026). Tracked markets 0; funding 30 days; OI hourly files to
+  2025-12; `/api/history` returns `{"markets":[]}`.

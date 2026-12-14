@@ -50,3 +50,12 @@ web view and saved or copied locally; nothing is sent anywhere.
 
 No new outbound connection. The Analytics tab reads only the trades the
 journal has already loaded for this account, and computes in the page.
+
+## Community scripts (`/api/community`)
+
+Local server only. `GET /api/community` and `GET /api/community/{id}` are
+served by the bundled server on 127.0.0.1 from the local Postgres database
+(`frost_script` and `account_username` tables, `bins/server/src/scripts.rs`).
+The handlers make no outbound call. They do not contact any Tradoor-hosted
+service or any outside server. Public scripts listed there are only those
+this install's own database marks public.

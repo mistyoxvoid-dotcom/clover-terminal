@@ -62,7 +62,13 @@ function chartRect(panelId: string): NativeChartRect | null {
   const el = document.querySelector(`.canvasbox[data-clover-panel="${panelId}"]`);
   const byId = el ? rectOf(el) : null;
   if (byId) return byId;
-  // Fallback: the first visible chart box, whatever the focused panel is.
+  // When a chart panel was chosen, take no other chart's box: the file
+  // name comes from that panel, so a first-visible fallback would save
+  // one chart under another's name (focus on a chart behind a tab or
+  // maximized group, a parked desktop, or a stale panel id). Null here
+  // makes the shell say there is no chart to save.
+  if (panelId) return null;
+  // Fallback only with no panel chosen: the first visible chart box.
   for (const box of document.querySelectorAll('.canvasbox')) {
     const r = rectOf(box);
     if (r) return r;

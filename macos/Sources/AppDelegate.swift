@@ -9,12 +9,14 @@ import Carbon
 /// 127.0.0.1, with its own PostgreSQL.
 ///
 /// MODIFIED by Clover Terminal: name, bundle, menus, About and Credits.
-/// Quit handling (feature 5 retest): `quitRequested` is set by quitApp for
-/// our own Cmd+Q / menu bar Quit items and by `applicationShouldTerminate`
-/// for a real external quit (Dock Quit, Finder Quit, logout/shutdown).
-/// The deferred automatic ask a few seconds after hiding is told apart
-/// by timing: it is the first ask after a hotkey hide and no real quit
-/// was asked for, so it is cancelled; every later ask ends the app.
+/// Quit handling (feature 5): the deferred automatic ask a few seconds
+/// after a hotkey hide is cancelled here. `quitRequested` is set by
+/// quitApp for our own Cmd+Q / menu bar Quit items, and by
+/// applicationShouldTerminate itself for every later ask, so a real
+/// external quit (Dock Quit, Finder Quit, logout/shutdown) always ends
+/// the app. Automatic termination stays off while hidden (Info.plist
+/// NSSupportsAutomaticTermination + disableAutomaticTermination in
+/// noteHidden), so no automatic ask follows a hide on its own.
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
     private var window: NSWindow!
     private var webView: WKWebView!
@@ -39,12 +41,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// True while the window is hidden by the hotkey or the menu bar item.
     private var hiddenByHotkey = false
     /// True after a real quit has been asked for, until the app ends.
-    /// Set by quitApp() for our own quit items, and by
-    /// applicationShouldTerminate(:) for a real external quit (Dock Quit,
-    /// Finder Quit, system logout/shutdown). The deferred automatic ask a
-    /// few seconds after a hotkey hide is the first ask while hidden with
-    /// this false; it is cancelled and leaves the flag false, so a later
-    /// external quit is still honoured.
+    /// Set by quitApp() for our own quit items and by
+    /// applicationShouldTerminate(:) itself for every later ask. The
+    /// deferred automatic ask a few seconds after a hotkey hide is the
+    /// first ask while hidden with this false; it is cancelled once (see
+    /// deferredAskCancelled) and leaves this false, so a later external
+    /// quit is still honoured.
     private var quitRequested = false
     /// True when the deferred ask after a hide has already been cancelled
     /// once. A fresh hide clears it, so each hide gets one free cancel.
@@ -56,8 +58,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var hideInProgress = false
 
     /// Mark the window hidden: stop AppKit from automatically ending the
-    /// app just because no window is visible. A real quit (Cmd+Q, menu
-    /// bar Quit, system logout) still ends it.
+    /// app just because no window is visible. Automatic termination is
+    /// declared in Info.plist (NSSupportsAutomaticTermination), so the
+    /// counter now has effect and no deferred automatic ask follows the
+    /// hide. A real quit (Cmd+Q, menu bar Quit, exit from Dock/Finder,
+    /// system logout) still ends it.
     private func noteHidden() {
         if !hiddenByHotkey {
             hiddenByHotkey = true
@@ -324,12 +329,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if hideInProgress {
             return .terminateCancel
         }
-        // The deferred automatic ask a few seconds after a hotkey hide:
-        // the window is still hidden, no real quit was asked for, and no
-        // deferred ask has been cancelled for this hide yet. Cancel it
-        // once. This leaves `quitRequested` false, so a later external
-        // quit (Dock Quit, Finder Quit, logout/shutdown) is still a real
-        // quit and ends the app below.
+        // The deferred automatic ask a few seconds after a hotkey hide.
+        // With automatic termination declared and disabled while hidden
+        // (see noteHidden) this ask should not arrive on its own; it is
+        // kept and cancelled once as a safety net, so the hidden app and
+        // its server stay up. This leaves `quitRequested` false, so a
+        // later external quit is still a real quit and ends the app below.
         if hiddenByHotkey, !quitRequested, !deferredAskCancelled {
             deferredAskCancelled = true
             return .terminateCancel

@@ -66,7 +66,13 @@ Keychain prompt during the build — allow it, or the build waits.
    (Control+Option+G, shown as `⌃⌥G`, hide/show from another app).
    Later retest also passed: an outside quit request while hidden
    (after the deferred ask was cancelled, and also right after
-   hiding) ended the app and stopped the server.
+   hiding) ended the app and stopped the server. A further retest
+   found the early case: a quit 1.5s after hiding was cancelled by
+   the timing rule and the app ended ~3s later on the automatic ask
+   (system log). Fixed by declaring automatic termination in
+   Info.plist so no automatic ask follows a hide; the 1.5s quit then
+   ended the app and stopped the server at once, and the hidden app
+   stayed up through 9s with no automatic ask in the log.
    Retest after this fix also passed: a legacy Carbon-bits value was
    converted on read, the hidden app stayed alive past the old ~3s
    deferred end, and Cmd+Q while hidden and quit while visible both

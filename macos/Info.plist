@@ -38,6 +38,13 @@
 	<string>Clover Terminal. Built on Tradoor Terminal by rsalianto; GNU AGPL-3.0. See Credits.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<!-- Automatic termination support (feature 5). Declared here (and set in
+	     main.swift) so disableAutomaticTermination has effect while the main
+	     window is hidden by the hotkey: the system does not end the hidden
+	     app, and no deferred automatic ask follows the hide. A real quit
+	     from Dock/Finder, Cmd+Q, or logout/shutdown still ends the app. -->
+	<key>NSSupportsAutomaticTermination</key>
+	<true/>
 	<!-- Auto-update (feature 4, Sparkle 2). The feed URL is a placeholder until
 	     the public repo exists: replace it with the GitHub Pages / Releases
 	     appcast URL, and only there (docs/RELEASING.md). -->

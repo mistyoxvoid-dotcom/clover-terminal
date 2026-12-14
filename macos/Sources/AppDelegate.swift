@@ -1,4 +1,5 @@
 import Cocoa
+import Network
 import WebKit
 import Carbon
 
@@ -33,6 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private let updater = Updater()
     /// System-wide show/hide hotkey (feature 5).
     private let hotkey = GlobalHotkey()
+    /// Held for the app's whole life so App Nap does not slow it (feature 7).
+    private let napGuard = AppNapGuard()
     private var unseenCount = 0
     /// The bundled server answered its health check (for the menu bar).
     private var serverHealthy = false
@@ -99,6 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         updateDockBadge()
         updater.start()
         wireHotkey()
+        napGuard.start()
+        wireWakeObservers()
         start()
         if atLogin {
             // Feature 6: a login start must not pop a window in the user's
@@ -214,6 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     @objc private func quitApp(_ sender: Any?) {
         quitRequested = true
         hideInProgress = false
+        napGuard.releaseAll()
         stopSupervisorForQuit()
         NSApp.terminate(nil)
     }
@@ -361,8 +367,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         // window was never hidden by the hotkey). Stop the server once
         // and end the app.
         quitRequested = true
+        napGuard.releaseAll()
         stopSupervisorForQuit()
         return .terminateNow
+    }
+
+    /// MODIFIED by Clover Terminal (feature 7): after the Mac wakes or the
+    /// network changes, ask the page to prove its live connections. No
+    /// reload happens here; the page's wake path beats each socket and
+    /// replaces the silent ones, keeping all page state.
+    private let pathMonitor = NWPathMonitor()
+    private func wireWakeObservers() {
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(onWakeOrNetwork),
+            name: NSWorkspace.didWakeNotification,
+            object: nil)
+        // The first path report is the starting state, not a change.
+        var firstPath = true
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            guard path.status == .satisfied else { return }
+            if firstPath {
+                firstPath = false
+                return
+            }
+            DispatchQueue.main.async { self?.onWakeOrNetwork() }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "clover.pathmonitor"))
+    }
+
+    @objc private func onWakeOrNetwork() {
+        DispatchQueue.main.async { [weak self] in
+            self?.webView.evaluateJavaScript(
+                "window.dispatchEvent(new Event('cloverReconnect'))",
+                completionHandler: nil)
+        }
     }
 
     private func start() {
@@ -439,6 +478,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.preferences.isElementFullscreenEnabled = true
         configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        // MODIFIED by Clover Terminal (feature 7): never suspend the web
+        // view for being detached/hidden; live prices keep flowing.
+        if #available(macOS 14.0, *) {
+            configuration.preferences.inactiveSchedulingPolicy = .none
+        }
 
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self

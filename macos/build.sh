@@ -90,7 +90,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/bin" "$APP/Contents/Reso
 # the frameworks the new native features need are linked.
 SWIFT_SOURCES=(macos/Sources/*.swift)
 EXTRA_FRAMEWORKS=()
-for framework in UserNotifications Sparkle AppKit Carbon Security; do
+for framework in UserNotifications Sparkle AppKit Carbon Security Network; do
   if [ -d "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/$framework.framework" ] || [ -f "macos/vendor/$framework.xcframework/macos-$framework/library/lib$framework.a" ]; then
     EXTRA_FRAMEWORKS+=(-framework "$framework")
   fi

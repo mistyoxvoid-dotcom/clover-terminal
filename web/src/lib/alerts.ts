@@ -23,6 +23,8 @@ import { readJson, readPref, writePref } from './prefs';
 import { toast } from './toasts';
 import { soundPrefs } from './sound-prefs';
 import { nativeAsk, nativeFired, nativeLogLines, nativeMarkRead, nativeUnread } from './native-alerts';
+// MODIFIED by Clover Terminal (feature 7): wake/reconnect wiring.
+import { wireNativeReconnect } from './native-reconnect';
 import { activate, addPanel, newPanel, tabsOf } from '../workspace/model';
 import { doc, setPanelMarket, targetChart, update } from '../workspace/store';
 
@@ -354,6 +356,9 @@ let started = false;
 export function startAlerts(): void {
   if (started) return;
   started = true;
+  // MODIFIED by Clover Terminal (feature 7): the shell posts
+  // cloverReconnect after wake/network change; run the wake path then.
+  wireNativeReconnect();
   catalog().then(setProducts, () => {});
   void loadAlerts();
   // Another tab fired, made or deleted one: read the list again.

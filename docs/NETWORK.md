@@ -26,8 +26,11 @@ with it set, the server also answers other devices on your network (see
 `README.md`, "Local mode"). The app leaves it empty unless you set it in
 Preferences → Server Secrets.
 
-## Auto-update (feature 4, later)
+## Auto-update (feature 4)
 
-When Sparkle is added, the app will fetch an appcast from a single feed
-URL (configured in `macos/Info.plist`, placeholder until the public repo
-URL exists). That connection is described in `docs/RELEASING.md`.
+Sparkle fetches the appcast at `SUFeedURL` in `macos/Info.plist` — today
+a clearly marked placeholder (`https://example.invalid/clover-terminal/appcast.xml`),
+so no connection is made until the public repo URL replaces it. With
+automatic checks on (Preferences → Auto-Update), the app fetches that feed
+periodically over https and, when a newer signed build exists, downloads
+the update zip from the URL in the feed. See `docs/RELEASING.md`.

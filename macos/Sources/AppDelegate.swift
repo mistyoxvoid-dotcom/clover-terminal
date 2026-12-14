@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private let notifier = AlertNotifier()
     private let preferences = PreferencesWindow()
     private let menuBar = MenuBarController()
+    /// Sparkle auto-update (feature 4).
+    private let updater = Updater()
     private var unseenCount = 0
     /// The bundled server answered its health check (for the menu bar).
     private var serverHealthy = false
@@ -37,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         wireMenuBar()
         menuBar.install()
         updateDockBadge()
+        updater.start()
         start()
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -68,6 +71,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         // MODIFIED by Clover Terminal (feature 3): a changed secret applies
         // from the next launch of the bundled server. Nothing restarts now.
         preferences.onSecretsChanged = {}
+        // MODIFIED by Clover Terminal (feature 4): Checking for Updates…
+        // goes through Sparkle; the automatic-checks toggle applies now.
+        preferences.onAutoUpdateChanged = { [weak self] in
+            self?.updater.applyAutomaticSetting()
+        }
+        preferences.onCheckForUpdates = { [weak self] in
+            self?.updater.checkForUpdates()
+        }
     }
 
     /// Menu bar wiring (feature 2). The callbacks hop to the main queue
@@ -423,6 +434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         appMenu.addItem(withTitle: "About Clover Terminal", action: #selector(showAbout(_:)), keyEquivalent: "").target = self
         appMenu.addItem(withTitle: "Preferences…", action: #selector(showPreferences(_:)), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates(_:)), keyEquivalent: "").target = self
         appMenu.addItem(withTitle: "Source Code", action: #selector(showSource(_:)), keyEquivalent: "").target = self
         appMenu.addItem(withTitle: "Licenses", action: #selector(showLicenses(_:)), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
@@ -635,6 +647,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     @objc private func showPreferences(_ sender: Any?) {
         preferences.show()
+    }
+
+    // MODIFIED by Clover Terminal (feature 4): Sparkle entry point.
+    @objc private func checkForUpdates(_ sender: Any?) {
+        updater.checkForUpdates()
     }
 
 }

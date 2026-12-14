@@ -71,6 +71,16 @@ else
   echo "already built"
 fi
 
+# MODIFIED by Clover Terminal (feature 4): Sparkle for auto-update, same
+# pattern. The framework and tools are vendored binaries; the script is
+# the source of where they came from, so a fresh checkout can rebuild it.
+step "Sparkle for the bundle"
+if [ ! -f macos/vendor/Sparkle.framework/Sparkle ] || [ ! -x macos/vendor/bin/sign_update ]; then
+  ./macos/vendor-sparkle.sh
+else
+  echo "already vendored"
+fi
+
 step "Native app bundle"
 rm -rf "$APP" "$DMG"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/bin" "$APP/Contents/Resources/web"
@@ -89,6 +99,7 @@ for arch in arm64 x86_64; do
   swiftc -O -swift-version 5 \
     -target "$arch-apple-macos13.0" \
     -framework Cocoa -framework WebKit "${EXTRA_FRAMEWORKS[@]}" \
+    -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     -F macos/vendor \
     -o "$OUT/Clover-$arch" \
     "${SWIFT_SOURCES[@]}"
@@ -98,10 +109,20 @@ rm -f "$OUT/Clover-arm64" "$OUT/Clover-x86_64"
 
 cp macos/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist" >/dev/null 2>&1 || true
+# MODIFIED by Clover Terminal (feature 4): Sparkle compares sparkle:version
+# with CFBundleVersion, so keep the build number in step with the marketing version.
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$APP/Contents/Info.plist" >/dev/null 2>&1 || true
 cp target/universal/tradoor-server target/universal/tradoor-recorder "$APP/Contents/Resources/bin/"
 cp -R web/dist/. "$APP/Contents/Resources/web/"
 # Menu bar icon (feature 2): a 36px black template clover, drawn once here.
 swift macos/assets/make-menu-icon.swift "$APP/Contents/Resources/menu-icon.png" >/dev/null 2>&1 || echo "warning: menu icon not drawn (will fall back to a text glyph)"
+# Auto-update (feature 4): Sparkle 2 framework into the app. The app links
+# @rpath/Sparkle.framework/Sparkle, so the loader finds it here.
+mkdir -p "$APP/Contents/Frameworks"
+ditto macos/vendor/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
+# The licenses folder is filled in the step below (which copies
+# macos/licenses/Sparkle.txt, from the vendored Sparkle distribution).
+mkdir -p "$APP/Contents/Resources/licenses"
 # The database the app starts itself. Make the paths relative to the app again
 # after the copy, in case the vendor folder was made at a different place.
 ditto macos/vendor/pgsql "$APP/Contents/Resources/pgsql"
@@ -120,6 +141,7 @@ mkdir -p "$LICENSES"
 cp LICENSE "$LICENSES/AGPL-3.0.txt"
 cp macos/licenses/PostgreSQL.txt "$LICENSES/PostgreSQL.txt" 2>/dev/null || cp macos/vendor/pgsql/COPYRIGHT "$LICENSES/PostgreSQL.txt"
 cp macos/licenses/NOTICES.txt "$LICENSES/NOTICES.txt"
+cp macos/licenses/Sparkle.txt "$LICENSES/Sparkle.txt" 2>/dev/null || echo "warning: Sparkle license text missing (macos/licenses/Sparkle.txt)"
 cp macos/SOURCE.txt "$APP/Contents/Resources/SOURCE.txt"
 # The same set goes in the disk image, beside the app.
 ls "$LICENSES"
@@ -151,6 +173,8 @@ else
 fi
 
 # Sign the helper programs first, then the app bundle around them.
+# MODIFIED by Clover Terminal: Sparkle's nested helpers sign with the app, so
+# a Sparkle update verifies inside the bundle instead of breaking the seal.
 for helper in "$APP/Contents/Resources/bin/"* "$APP/Contents/Resources/pgsql/bin/"* "$APP/Contents/Resources/pgsql/lib/"*.dylib; do
   codesign --force "${SIGN[@]}" "$helper" >/dev/null 2>&1 || echo "warning: could not sign $(basename "$helper")"
 done
@@ -159,6 +183,60 @@ if codesign --verify --deep --strict "$APP" >/dev/null 2>&1; then
   echo "signature is valid"
 else
   echo "warning: signature check failed (the app still runs on this Mac)"
+fi
+
+step "Update archive and signed appcast"
+# MODIFIED by Clover Terminal (feature 4): a zipped copy of the signed app for
+# Sparkle, a signed appcast.xml beside it, and an EdDSA signature from
+# sign_update (private key in the login Keychain only; see docs/RELEASING.md).
+# The archive and appcast land in dist/updates/ ready to upload. The feed
+# URL itself is SUFeedURL in macos/Info.plist (placeholder until the repo
+# exists); signing is skipped with a warning if no key is in the Keychain.
+UPDATE_DIR="dist/updates"
+mkdir -p "$UPDATE_DIR"
+UPDATE_ZIP="$UPDATE_DIR/Clover Terminal-$VERSION.zip"
+rm -f "$UPDATE_ZIP"
+ditto -c -k --keepParent "$APP" "$UPDATE_ZIP"
+UPDATE_URL="https://example.invalid/clover-terminal/$(basename "$UPDATE_ZIP")"
+# Tools sit beside the framework in the vendored distribution; the
+# versioned layout keeps a copy inside Versions/B as well.
+SPARKLE_SIGN=""
+for candidate in \
+  macos/vendor/Sparkle.framework/Versions/B/bin/sign_update \
+  macos/vendor/Sparkle.framework/Versions/B/sign_update \
+  macos/vendor/bin/sign_update; do
+  if [ -x "$candidate" ]; then SPARKLE_SIGN="$candidate"; break; fi
+done
+if [ -n "$SPARKLE_SIGN" ] && [ -x "$SPARKLE_SIGN" ]; then
+  SIGLINE="$($SPARKLE_SIGN "$(pwd)/$UPDATE_ZIP" 2>/dev/null || true)"
+  if [ -n "$SIGLINE" ]; then
+    ED_SIG="$(printf '%s' "$SIGLINE" | sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p')"
+    ENC_LEN="$(printf '%s' "$SIGLINE" | sed -n 's/.*length="\([0-9]*\)".*/\1/p')"
+    if [ -n "$ED_SIG" ] && [ -n "$ENC_LEN" ]; then
+      cat > "$UPDATE_DIR/appcast.xml" <<APPCAST
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Clover Terminal</title>
+    <item>
+      <title>Clover Terminal $VERSION</title>
+      <sparkle:releaseNotesLink>https://example.invalid/clover-terminal/notes-$VERSION.html</sparkle:releaseNotesLink>
+      <pubDate>$(date -Ru)</pubDate>
+      <enclosure url="$UPDATE_URL" length="$ENC_LEN" sparkle:edSignature="$ED_SIG" sparkle:version="$VERSION" sparkle:shortVersionString="$VERSION" />
+    </item>
+  </channel>
+</rss>
+APPCAST
+      echo "update archive: $UPDATE_ZIP"
+      echo "signed appcast: $UPDATE_DIR/appcast.xml"
+    else
+      echo "warning: sign_update gave no signature; appcast not written"
+    fi
+  else
+    echo "warning: sign_update failed (is the EdDSA key in your login Keychain?); appcast not written"
+  fi
+else
+  echo "warning: Sparkle sign_update not found under macos/vendor/Sparkle.framework; message-only build check"
 fi
 
 step "Disk image"

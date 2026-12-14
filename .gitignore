@@ -15,3 +15,9 @@ web/src/wasm/lighter
 *.log
 # A local-mode database backup (README, Local mode).
 tradoor-backup*.sql
+# Built vendor trees (macos/vendor-postgres.sh, macos/vendor-sparkle.sh)
+/macos/vendor/pgsql/
+/macos/vendor/Sparkle.framework/
+/macos/vendor/bin/
+/dist/
+/shots/

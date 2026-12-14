@@ -29,6 +29,10 @@ final class PreferencesWindow: NSObject {
     /// Called after a Keychain secret changes (feature 3): the new values
     /// apply from the next launch of the bundled server.
     var onSecretsChanged: (() -> Void)?
+    /// Called when the Sparkle automatic-checks toggle changes (feature 4).
+    var onAutoUpdateChanged: (() -> Void)?
+    /// Called by the Check for Updates Now button (feature 4).
+    var onCheckForUpdates: (() -> Void)?
     /// Status labels per secret row, rebuilt each time the window shows.
     private var secretStatusLabels: [String: NSTextField] = [:]
     /// The one shared entry field for the selected secret row.
@@ -159,8 +163,21 @@ final class PreferencesWindow: NSObject {
             secretStatusLabels[envName] = statusLabel
         }
 
+        // MARK: - Feature 4: auto-update (MODIFIED by Clover Terminal)
+        heading("Auto-Update")
+        body("Check for Updates… is in the app menu. When automatic checks are on, the app asks the update feed (SUFeedURL in Info.plist, a placeholder until the public repo exists) whether a newer signed build is ready, and offers it. Updates are verified with the EdDSA key whose public half is in Info.plist; the private half lives in your login Keychain (see docs/RELEASING.md).")
+
+        let autoUpdate = NSButton(checkboxWithTitle: "Automatically check for updates", target: self, action: #selector(autoUpdateToggled(_:)))
+        autoUpdate.state = Updater.automaticChecksEnabled ? .on : .off
+        autoUpdate.toolTip = "Off by default: the app asks on first launch (Check for Updates… in the app menu). Turn on to let it check in the background."
+        stack.addArrangedSubview(autoUpdate)
+
+        let checkNow = NSButton(title: "Check for Updates Now", target: self, action: #selector(checkNow(_:)))
+        checkNow.bezelStyle = .rounded
+        stack.addArrangedSubview(checkNow)
+
         heading("More settings soon")
-        body("Auto-update and the global hotkey get their own sections here as they land.")
+        body("The global hotkey gets its own section here as it lands.")
 
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
@@ -248,6 +265,15 @@ final class PreferencesWindow: NSObject {
         for (envName, label) in secretStatusLabels {
             label.stringValue = KeychainStore.isSet(envName) ? "Set" : "Not set"
         }
+    }
+
+    @objc private func autoUpdateToggled(_ sender: NSButton) {
+        Updater.automaticChecksEnabled = sender.state == .on
+        onAutoUpdateChanged?()
+    }
+
+    @objc private func checkNow(_ sender: Any?) {
+        onCheckForUpdates?()
     }
 
     @objc private func askNow(_ sender: Any?) {

@@ -50,3 +50,7 @@ The exchange names and marks shown by the app belong to those exchanges. The
 app only reads their public market data.
 
 There is no warranty for this program, to the extent permitted by law.
+
+5. Sparkle 2 (auto-update, macos/vendor/Sparkle.framework)
+   Copyright the Sparkle Project and contributors.
+   License: MIT. Its text is in Sparkle.txt in this folder.

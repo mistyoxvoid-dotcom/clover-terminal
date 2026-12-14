@@ -15,7 +15,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>0.14.1</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>0.14.1</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>LSMinimumSystemVersion</key>
@@ -38,5 +38,14 @@
 	<string>Clover Terminal. Built on Tradoor Terminal by rsalianto; GNU AGPL-3.0. See Credits.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<!-- Auto-update (feature 4, Sparkle 2). The feed URL is a placeholder until
+	     the public repo exists: replace it with the GitHub Pages / Releases
+	     appcast URL, and only there (docs/RELEASING.md). -->
+	<key>SUFeedURL</key>
+	<string>https://example.invalid/clover-terminal/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>I+diphp2+VylqytPKMEwDfmw8o17SzTop9PXrl8SMn4=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
 </dict>
 </plist>

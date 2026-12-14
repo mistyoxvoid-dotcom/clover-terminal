@@ -40,6 +40,9 @@ enum SettingsStore {
         static let keepRunningInMenuBar = "clover.keepRunningInMenuBar"
         /// Show latest focused-chart price in the menu bar (off by default).
         static let showMenuBarPrice = "clover.showMenuBarPrice"
+        /// Sparkle automatic update checks (feature 4). Unset = off:
+        /// ask on first launch is the default, the user opts in here.
+        static let autoUpdateOptIn = "clover.autoUpdateOptIn"
     }
 
     static var defaults: UserDefaults { .standard }

@@ -33,6 +33,13 @@ final class PreferencesWindow: NSObject {
     var onAutoUpdateChanged: (() -> Void)?
     /// Called by the Check for Updates Now button (feature 4).
     var onCheckForUpdates: (() -> Void)?
+    /// Called when the global hotkey changes (feature 5): re-register now.
+    var onHotkeyChanged: (() -> Void)?
+    /// Current hotkey state for the recorder label (feature 5).
+    var hotkeyStatusText: (() -> String)?
+    private var hotkeyRecorder: HotkeyRecorderField?
+    private var hotkeyStateLabel: NSTextField?
+    private var hotkeyEnabledBox: NSButton?
     /// Status labels per secret row, rebuilt each time the window shows.
     private var secretStatusLabels: [String: NSTextField] = [:]
     /// The one shared entry field for the selected secret row.
@@ -176,8 +183,53 @@ final class PreferencesWindow: NSObject {
         checkNow.bezelStyle = .rounded
         stack.addArrangedSubview(checkNow)
 
+        // MARK: - Feature 5: global hotkey (MODIFIED by Clover Terminal)
+        heading("Global Hotkey")
+        body("One shortcut shows or hides the Clover Terminal window from anywhere, even when the app is hidden, in the background, or on another Space. It uses the system hotkey registration (Carbon): no Accessibility permission is needed. Try it now from another app.")
+
+        let hotkeyState = NSTextField(wrappingLabelWithString: "")
+        hotkeyState.font = .systemFont(ofSize: 12)
+        stack.addArrangedSubview(hotkeyState)
+        hotkeyStateLabel = hotkeyState
+        refreshHotkeyState()
+
+        let recorder = HotkeyRecorderField(frame: .zero)
+        recorder.isEditable = false
+        recorder.drawsBackground = false
+        recorder.bezelStyle = .roundedBezel
+        recorder.stringValue = GlobalHotkey.stored?.display ?? "Disabled"
+        recorder.toolTip = "Click, then press the new shortcut. Escape cancels."
+        recorder.onRecorded = { [weak self] combo in
+            guard let self else { return }
+            if let combo {
+                GlobalHotkey.save(combo)
+                recorder.stringValue = combo.display
+            } else {
+                recorder.stringValue = GlobalHotkey.stored?.display ?? "Disabled"
+            }
+            if combo != nil { self.onHotkeyChanged?() }
+            self.refreshHotkeyState()
+        }
+        hotkeyRecorder = recorder
+        stack.addArrangedSubview(recorder)
+        // Clicking the field starts recording (mouseDown in a subclass would
+        // be nicer; a plain field + button pair is simpler and testable).
+        let recordButton = NSButton(title: "Record New Shortcut", target: self, action: #selector(beginHotkeyRecording(_:)))
+        recordButton.bezelStyle = .rounded
+        stack.addArrangedSubview(recordButton)
+
+        let resetButton = NSButton(title: "Reset to Default (Control+Option+C)", target: self, action: #selector(resetHotkey(_:)))
+        resetButton.bezelStyle = .rounded
+        stack.addArrangedSubview(resetButton)
+
+        let disableHotkey = NSButton(checkboxWithTitle: "Enabled", target: self, action: #selector(hotkeyEnabledToggled(_:)))
+        disableHotkey.state = GlobalHotkey.stored != nil ? .on : .off
+        disableHotkey.toolTip = "Untick to turn the global hotkey off everywhere."
+        stack.addArrangedSubview(disableHotkey)
+        hotkeyEnabledBox = disableHotkey
+
         heading("More settings soon")
-        body("The global hotkey gets its own section here as it lands.")
+        body("That is every native feature: notifications, menu bar and Dock, Keychain secrets, auto-update and this hotkey.")
 
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
@@ -274,6 +326,42 @@ final class PreferencesWindow: NSObject {
 
     @objc private func checkNow(_ sender: Any?) {
         onCheckForUpdates?()
+    }
+
+    // MARK: - Feature 5 hotkey controls (MODIFIED by Clover Terminal)
+
+    private func refreshHotkeyState() {
+        let text = hotkeyStatusText?() ?? ""
+        hotkeyStateLabel?.stringValue = text.isEmpty
+            ? (GlobalHotkey.stored.map { "Current shortcut: \($0.display)" } ?? "Current shortcut: disabled")
+            : text
+        hotkeyEnabledBox?.state = GlobalHotkey.stored != nil ? .on : .off
+    }
+
+    @objc private func beginHotkeyRecording(_ sender: Any?) {
+        hotkeyRecorder?.beginRecording()
+    }
+
+    @objc private func resetHotkey(_ sender: Any?) {
+        GlobalHotkey.save(.default)
+        hotkeyRecorder?.stringValue = GlobalHotkey.Combination.default.display
+        onHotkeyChanged?()
+        refreshHotkeyState()
+    }
+
+    @objc private func hotkeyEnabledToggled(_ sender: NSButton) {
+        if sender.state == .on {
+            if GlobalHotkey.stored == nil, !SettingsStore.has(SettingsStore.Key.hotkeyKeyCode) {
+                GlobalHotkey.save(.default)
+            } else {
+                SettingsStore.set(true, SettingsStore.Key.hotkeyEnabled)
+            }
+        } else {
+            GlobalHotkey.save(nil)
+        }
+        hotkeyRecorder?.stringValue = GlobalHotkey.stored?.display ?? "Disabled"
+        onHotkeyChanged?()
+        refreshHotkeyState()
     }
 
     @objc private func askNow(_ sender: Any?) {

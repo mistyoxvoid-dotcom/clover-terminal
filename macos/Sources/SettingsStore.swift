@@ -43,6 +43,11 @@ enum SettingsStore {
         /// Sparkle automatic update checks (feature 4). Unset = off:
         /// ask on first launch is the default, the user opts in here.
         static let autoUpdateOptIn = "clover.autoUpdateOptIn"
+        /// Global hotkey (feature 5). Unset = the default Control+Option+C
+        /// is on. Set false disables it. Key code/modifiers are Carbon values.
+        static let hotkeyEnabled = "clover.hotkeyEnabled"
+        static let hotkeyKeyCode = "clover.hotkeyKeyCode"
+        static let hotkeyModifiers = "clover.hotkeyModifiers"
     }
 
     static var defaults: UserDefaults { .standard }

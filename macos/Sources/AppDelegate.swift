@@ -1,5 +1,6 @@
 import Cocoa
 import WebKit
+import Carbon
 
 /* MODIFIED by Clover Terminal: app menu, Preferences, notification bridge, menu bar/dock badge. */
 
@@ -22,11 +23,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private let menuBar = MenuBarController()
     /// Sparkle auto-update (feature 4).
     private let updater = Updater()
+    /// System-wide show/hide hotkey (feature 5).
+    private let hotkey = GlobalHotkey()
     private var unseenCount = 0
     /// The bundled server answered its health check (for the menu bar).
     private var serverHealthy = false
     /// The page reported the focused chart's latest price (feature 2 option).
     private var focusedPriceText = ""
+    /// True while the window is hidden by the global hotkey (feature 5).
+    private var hiddenByHotkey = false
     private var priceTimer: Timer?
 
     // MARK: - Lifecycle
@@ -40,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         menuBar.install()
         updateDockBadge()
         updater.start()
+        wireHotkey()
         start()
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -79,6 +85,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         preferences.onCheckForUpdates = { [weak self] in
             self?.updater.checkForUpdates()
         }
+        // MODIFIED by Clover Terminal (feature 5): re-register at once.
+        preferences.onHotkeyChanged = { [weak self] in
+            self?.hotkey.reregister()
+        }
+        preferences.hotkeyStatusText = { [weak self] in
+            guard let self else { return "" }
+            if let combo = GlobalHotkey.stored, !self.hotkey.isRegistered {
+                return "Could not register \(combo.display). It may already be used by another app or a system shortcut — record a different one."
+            }
+            return ""
+        }
     }
 
     /// Menu bar wiring (feature 2). The callbacks hop to the main queue
@@ -87,8 +104,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         menuBar.onToggleWindow = { [weak self] in
             guard let self else { return }
             if self.window.isVisible {
+                // Same rule as the hotkey: hiding must not quit the app
+                // when keep-running is off, or Show has nothing to show.
+                self.hiddenByHotkey = true
                 self.window.orderOut(nil)
             } else {
+                self.hiddenByHotkey = false
                 self.window.makeKeyAndOrderFront(nil)
                 NSApp.activate(ignoringOtherApps: true)
             }
@@ -127,6 +148,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private func quitApp() {
         supervisor?.stop()
         NSApp.terminate(nil)
+    }
+
+    // MODIFIED by Clover Terminal (feature 5): the shortcut toggles the
+    // window from anywhere (hidden, background, another Space).
+    private func wireHotkey() {
+        hotkey.onFire = { [weak self] in
+            self?.toggleMainWindow()
+        }
+        hotkey.onRegistrationFailed = { [weak self] combo in
+            DispatchQueue.main.async {
+                let alert = NSAlert()
+                alert.messageText = "Could not register that shortcut"
+                alert.informativeText = "\(combo.display) may already be used by another app or a system shortcut. Record a different shortcut in Preferences → Global Hotkey."
+                alert.addButton(withTitle: "OK")
+                alert.runModal()
+            }
+        }
+        hotkey.start()
+    }
+
+    /// Show if hidden/background, hide if showing. Mirrors the menu bar
+    /// Show/Hide item (feature 2).
+    private func toggleMainWindow() {
+        if window.isVisible, NSApp.isActive {
+            // Hide, do not close: with keep-running off, closing the last
+            // window would quit the app and the second press would find
+            // nothing to show. orderOut keeps the window (and the app,
+            // its server and the hotkey) alive in the background.
+            hideMainWindowForHotkey()
+        } else {
+            hiddenByHotkey = false
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        menuBar.refresh()
+    }
+
+    /// Hide the window for the hotkey and keep the app from terminating
+    /// just because its last visible window went away (feature 5).
+    private func hideMainWindowForHotkey() {
+        // Flag first: orderOut can synchronously ask whether the app
+        // should terminate after its last window closed.
+        hiddenByHotkey = true
+        window.orderOut(nil)
+        // applicationShouldTerminateAfterLastWindowClosed reads
+        // hiddenByHotkey: while true the app stays alive (no visible
+        // windows), so the next press can show it again.
     }
 
     /// Start asking the page for the focused chart's latest price, so the
@@ -176,7 +245,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// Closing the window is the app's normal end, unless the user chose
     /// "Keep running in menu bar when the window is closed" (feature 2).
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        !SettingsStore.bool(SettingsStore.Key.keepRunningInMenuBar)
+        if hiddenByHotkey { return false }
+        return !SettingsStore.bool(SettingsStore.Key.keepRunningInMenuBar)
     }
 
     /// With keep-running on, a closed window still leaves the app alive in
@@ -187,7 +257,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
+    /// Real quit (Cmd+Q / menu bar Quit) stops the server children.
+    /// But a plain termination request must not kill the app while it is
+    /// merely hidden by the hotkey (feature 5): orderOut of the last
+    /// visible window asks here too, so while hiddenByHotkey we defer.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if hiddenByHotkey {
+            return .terminateCancel
+        }
         supervisor?.stop()
         return .terminateNow
     }

@@ -2,7 +2,8 @@
 # Handoff — Clover Terminal (macOS)
 
 State at the last commit on `main`: the four small items below are
-the newest commits, on top of audit feature C (correlation
+the newest commits, Item 3's follow-up fix (`03ccc50`) on top of
+them, on top of audit feature C (correlation
 matrix panel), feature B (script and drawing library), feature A
 (funding/OI heat mode) and Step 0 (`fc706ce`, live audit numbers and
 `/api/community` local-only confirmed). All three audit features of
@@ -23,6 +24,9 @@ is the newest one below when present.
 
 ## Commits (newest first)
 
+- `03ccc50` Item 3 follow-up — Never name a saved chart picture
+  from a different chart. The native answer no longer falls back
+  to the first visible chart when a chosen panel's box is missing.
 - `c9de0ba` Item 4 — Send clover-terminal as the user agent to the
   exchanges. Seven build sites changed; no venue code branches on
   the string; brand-check allowlist entry removed; live catalog
@@ -32,8 +36,9 @@ is the newest one below when present.
   clamped; three new unit tests pass.
 - `2fc2cec` Item 1 — Append pasted symbols in the correlation panel.
   Pasting merges into the list, deduplicated, capped at 50.
-- Item 3 needed no commit: the screenshot name and picture already
-  come from the same chart on both paths (see below).
+- Item 3 was first judged already fixed; a proper re-test (two
+  visible charts, native File menu, opened file) then found one
+  remaining mismatch case, fixed in `03ccc50` (see below).
 - `b9a526b` Record final verification results in HANDOFF.
 - Audit feature C (that batch) — Correlation matrix panel; see
   FEATURES.md row C. Live-tested: 5-symbol 1h grid matched an
@@ -162,19 +167,26 @@ comma or semicolon. Item 1 below fixes it.
    Before: OI legend ±248.48%, wide pale bands. After: legend
    ±0.79% clamped, strong bands. Screenshots were taken before and
    after in the running app.
-3. Screenshot name/picture: already fixed, no code change and no
-   commit. In-page: the chart was set to 4h (non-default), then
-   Shift+click on the picture button saved
-   `clover ETHUSDT 4h 2026-12-14 22-45.png` (461,298-byte PNG,
-   3840×2165); the picture's own title box reads
-   `ETHUSDT 4h · Binance Perp` with matching 4h candles. Native:
-   the shell asks the page for the focused chart's rect and file
-   name together (`web/src/lib/native-chart.ts`); with the chart
-   at 4h the answer was `clover ETHUSDT 4h …` with that panel's own
-   rect (`data-clover-panel` on the canvas box). The timeframe was
-   set back to 1h afterwards. I did not drive the native File menu
-   save dialog itself, so the native crop is verified by code and
-   by the in-page answer, not by a saved native file.
+3. Screenshot name/picture: first pass said already fixed (in-page
+   capture at 4h and the native in-page answer matched). Proper
+   re-test on 2026-12-14: two visible charts, ETHUSDT 1h left and
+   ANTUSDT 4h right, different symbol and timeframe. The right
+   chart was focused (real mouse click on its body), then File →
+   Save Chart Image… in the native window; the panel defaulted to
+   `clover ANTUSDT 4h 2026-12-14 23-20.png` and Save was pressed
+   with no name edit. The saved file opened and its title reads
+   `ANTUSDT 4h · Binance Perp` — name and picture match. Code read
+   then found a remaining case in `chartRect` (`native-chart.ts`):
+   when a panel was chosen but its box was missing (behind a tab
+   or maximized group, a parked desktop, or a stale id), it fell
+   back to the first visible chart while the name still came from
+   the chosen panel. Fixed in `03ccc50`: a chosen panel with no
+   box now returns no rect, so the shell reports no chart to save;
+   the first-visible fallback remains only when no panel was
+   chosen, where name and picture agree. Rebuilt (exit 0, brand
+   check passed) and re-tested the native save: panel defaulted
+   to `clover ANTUSDT 4h 2026-12-14 23-24.png`, the file's title
+   reads `ANTUSDT 4h · Binance Perp`.
 4. User agent (`c9de0ba`): the string was built at seven sites
    (`concat!("tradoor/", env!("CARGO_PKG_VERSION"))`) in
    `bins/server/src/{catalog,footprint_history,indices,liq_map,
@@ -189,7 +201,7 @@ comma or semicolon. Item 1 below fixes it.
    arrived from 42 venues (e.g. aster-perp, binance-perp, bingx-perp
    BTCUSDT prices).
 
-Final rebuild from HEAD `c9de0ba`: `./macos/build.sh` exit 0,
+Final rebuild from HEAD `03ccc50`: `./macos/build.sh` exit 0,
 universal binary, brand-check exit 0 (`passed: 3 binaries, the web
 pages and Info.plist hold no old name`, no user-agent line left).
 Nothing is pushed.

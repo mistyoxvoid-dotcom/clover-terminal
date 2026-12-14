@@ -375,8 +375,19 @@ function Health() {
   };
   onMount(() => {
     void check();
-    const timer = setInterval(() => void check(), 60_000);
-    onCleanup(() => clearInterval(timer));
+    // MODIFIED by Clover Terminal: a hidden tab asks nothing; it rechecks when
+    // it shows again.
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void check();
+    }, 60_000);
+    const shown = () => {
+      if (document.visibilityState === 'visible') void check();
+    };
+    document.addEventListener('visibilitychange', shown);
+    onCleanup(() => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', shown);
+    });
   });
   const title = () =>
     ({

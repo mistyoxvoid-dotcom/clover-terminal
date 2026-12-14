@@ -72,7 +72,7 @@ export function LiquidationsPanel(props: { panel: LiquidationsPanelState }) {
         if (current) setStatsError(true);
       }
     };
-    void load();
+    // MODIFIED by Clover Terminal: everyVisible runs at once now, so no second load.
     const stop = everyVisible(() => void load(), POLL_MS);
     onCleanup(() => {
       current = false;

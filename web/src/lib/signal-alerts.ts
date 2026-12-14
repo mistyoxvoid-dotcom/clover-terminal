@@ -100,5 +100,12 @@ export function watchSignals(): void {
     } else fresh.forEach(tell);
   };
   void check();
-  setInterval(() => void check(), POLL_MS);
+  // MODIFIED by Clover Terminal: a hidden tab asks nothing; it catches up when
+  // it shows again. The notices themselves are unchanged.
+  setInterval(() => {
+    if (document.visibilityState === 'visible') void check();
+  }, POLL_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void check();
+  });
 }

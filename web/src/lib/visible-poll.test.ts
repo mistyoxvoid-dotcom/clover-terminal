@@ -22,15 +22,17 @@ Deno.test('a hidden page is not polled, and is polled again the moment it shows'
   const doc = page();
   let runs = 0;
   const stop = everyVisible(() => runs++, 5_000, doc as unknown as Document);
+  // MODIFIED by Clover Terminal: the first run is immediate.
+  assertEquals(runs, 1, 'shown: asked at once');
   time.tick(5_000);
-  assertEquals(runs, 1, 'shown: every five seconds');
+  assertEquals(runs, 2, 'shown: every five seconds after');
   doc.flip(true);
   time.tick(60_000);
-  assertEquals(runs, 1, 'hidden: nothing asked');
+  assertEquals(runs, 2, 'hidden: nothing asked');
   doc.flip(false);
-  assertEquals(runs, 2, 'back on screen: asked at once');
+  assertEquals(runs, 3, 'back on screen: asked at once');
   stop();
   time.tick(60_000);
-  assertEquals(runs, 2, 'stopped');
+  assertEquals(runs, 3, 'stopped');
   assertEquals(doc.listening(), 0);
 });

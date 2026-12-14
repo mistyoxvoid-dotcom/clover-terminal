@@ -385,6 +385,13 @@ export function startAlerts(): void {
     watch();
   }
   // Every tab catches up now and then: the server fires the alerts no tab is
-  // watching, and a message from another tab can be missed.
-  setInterval(() => void loadAlerts(), REFRESH_MS);
+  // watching, and a message from another tab can be missed. A hidden tab asks
+  // nothing; it catches up when it shows again.
+  // MODIFIED by Clover Terminal: the poll is visibility-gated.
+  setInterval(() => {
+    if (document.visibilityState === 'visible') void loadAlerts();
+  }, REFRESH_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void loadAlerts();
+  });
 }

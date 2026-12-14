@@ -23,10 +23,13 @@ import Carbon
 /// the background, or on another Space, because the registration is
 /// system-wide, not tied to this app's windows.
 final class GlobalHotkey {
-    /// One keyboard combination: a virtual key code plus Carbon modifiers.
+    /// One keyboard combination: a virtual key code plus modifier flags.
+    /// A live combination stores NSEvent flags; a value stored before
+    /// that rule holds Carbon bits and is converted on read (see
+    /// `normalizedModifiers`).
     struct Combination: Equatable {
         var keyCode: UInt32
-        var modifiers: UInt32
+        var modifiers: UInt32 // NSEvent flags when live; legacy Carbon bits are converted on read
 
         static let `default` = Combination(keyCode: 8, modifiers: 786_432) // Control+Option+C, NSEvent flags
 
@@ -125,8 +128,10 @@ final class GlobalHotkey {
             return m
         }
 
-        /// Carbon bits -> NSEvent flags (for completeness; the recorder
-        /// always produces NSEvent flags directly).
+        /// Carbon bits -> NSEvent flags. Used only to read a shortcut
+        /// saved before modifier storage moved to NSEvent flags
+        /// (the old recorder stored Carbon bits: control 4096,
+        /// option 2048, command 256, shift 512).
         static func nsModifiers(fromCarbon raw: UInt32) -> UInt32 {
             var m: UInt32 = 0
             if raw & UInt32(controlKey) != 0 { m |= 1 << 18 }
@@ -135,13 +140,26 @@ final class GlobalHotkey {
             if raw & UInt32(shiftKey) != 0 { m |= 1 << 17 }
             return m
         }
+
+        /// Read a stored modifier number in either domain. Values stored
+        /// since the flag change use NSEvent bits (1<<17...1<<20); values
+        /// stored before use Carbon bits. The two domains never overlap
+        /// for the four keys, so one test tells them apart: any NSEvent
+        /// modifier bit means NSEvent; otherwise treat it as Carbon bits.
+        static func normalizedModifiers(_ raw: UInt32) -> UInt32 {
+            let nsBits = (1 << 17 | 1 << 18 | 1 << 19 | 1 << 20) as UInt32
+            if raw & nsBits != 0 { return raw }
+            return nsModifiers(fromCarbon: raw)
+        }
     }
 
     /// The stored combination: the default until the user records one
     /// (or disables it, which stores enabled=false). Modifiers are stored
     /// as NSEvent-style flags (what the recorder sees), never as Carbon
     /// bits: the recorder and `display` both read NSEvent flags, and the
-    /// one conversion to Carbon happens at registration.
+    /// one conversion to Carbon happens at registration. A value saved
+    /// before that rule (Carbon bits) is converted on read, so an old
+    /// shortcut still works and shows its symbols.
     static var stored: Combination? {
         if SettingsStore.has(SettingsStore.Key.hotkeyEnabled) {
             guard SettingsStore.bool(SettingsStore.Key.hotkeyEnabled) else { return nil }
@@ -150,7 +168,8 @@ final class GlobalHotkey {
            SettingsStore.has(SettingsStore.Key.hotkeyModifiers) {
             let combo = Combination(
                 keyCode: UInt32(SettingsStore.int(SettingsStore.Key.hotkeyKeyCode)),
-                modifiers: UInt32(SettingsStore.int(SettingsStore.Key.hotkeyModifiers)))
+                modifiers: Combination.normalizedModifiers(
+                    UInt32(SettingsStore.int(SettingsStore.Key.hotkeyModifiers))))
             return combo.isValid ? combo : .default
         }
         return .default
@@ -193,7 +212,7 @@ final class GlobalHotkey {
         }
         combination = Self.stored
         guard let combo = combination else { return }
-        var id = EventHotKeyID(signature: OSType(0x434C5652), id: 1) // 'CLVR'
+        let id = EventHotKeyID(signature: OSType(0x434C5652), id: 1) // 'CLVR'
         let status = RegisterEventHotKey(
             combo.keyCode, combo.carbonModifiers, id, GetApplicationEventTarget(), 0, &hotKeyRef)
         if status != noErr {

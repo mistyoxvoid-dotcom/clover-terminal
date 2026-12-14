@@ -1,13 +1,19 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Handoff — Clover Terminal (macOS)
 
-State at the last commit on `main`: `4a2205e` "Fix quit while window
-is hidden by the hotkey". Nothing is pushed. The five native features
-are committed one per commit on top of the earlier brand/profile work,
-with a review fix on top.
+State at the last commit on `main`: `a85077e` "Update feature docs
+after the hotkey review fix". Nothing is pushed. The five native
+features are committed one per commit on top of the earlier
+brand/profile work, with a review fix on top. Feature 5 is now
+Working: the user hand-tested the recorder on a real keyboard
+(Control+Option+G shown as `⌃⌥G`; hiding and showing from another
+app worked). A legacy-modifier fix (shortcuts saved as Carbon bits
+before the flag change still work) follows this state; its commit
+is the newest one below when present.
 
 ## Commits (newest first)
 
+- `a85077e` Update feature docs after the hotkey review fix
 - `4a2205e` Review fix — quit while hidden by the hotkey; modifier
   storage unified on NSEvent flags (one Carbon conversion at registration)
 - `bdb01dd` Feature 5 — global hotkey (Carbon, Control+Option+C)
@@ -50,20 +56,25 @@ Keychain prompt during the build — allow it, or the build waits.
    `https://sparkle-project.org`). Export/back it up (Keychain Access).
    If lost, existing installs cannot take signed updates. The public key
    is `SUPublicEDKey` in `macos/Info.plist`.
-4. **Feature 5 checks still open:** recording a new shortcut with a real
-   keyboard (synthetic events did not take; see the manual steps in
-   `docs/FEATURES.md` review notes / the chat report), another-Space use
-   (this Mac has one Space only; synthetic Control+Right did not switch),
-   and the registration-conflict dialog (Carbon accepted a duplicate
+4. **Feature 5 checks still open:** another-Space use (this Mac has
+   one Space only; synthetic Control+Right did not switch) and the
+   registration-conflict dialog (Carbon accepted a duplicate
    Command+Shift+9 silently in the test; the dialog path needs a
    registration the system refuses, status -9878 seen in isolation).
-   Quit while hidden **is** fixed and live-tested (`4a2205e`).
+   Quit while hidden **is** fixed and live-tested (`4a2205e`); the
+   recorder **is** hand-tested on a real keyboard now
+   (Control+Option+G, shown as `⌃⌥G`, hide/show from another app).
+   Retest after this fix also passed: a legacy Carbon-bits value was
+   converted on read, the hidden app stayed alive past the old ~3s
+   deferred end, and Cmd+Q while hidden and quit while visible both
+   stopped the server and ended the app.
 5. **Not tested:** native Intel window start (server slice only);
    notification permission-denied path; Telegram/Discord link pages
    (need bot keys on the server); layer-8 alert-window screen capture.
-6. **Test leftovers:** none intended. Hotkey prefs were reset to unset
-   (default on); the dummy Keychain secret and test alerts were deleted.
-   `dist/` and `shots/` are git-ignored build/screenshot output.
+6. **Test leftovers:** none intended. Hotkey prefs hold the user's
+   hand-recorded Control+Option+G (left as set); the dummy Keychain
+   secret and test alerts were deleted. `dist/` and `shots/` are
+   git-ignored build/screenshot output.
 
 ## Rules that still hold
 

@@ -30,13 +30,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var serverHealthy = false
     /// The page reported the focused chart's latest price (feature 2 option).
     private var focusedPriceText = ""
-    /// True while the window is hidden by the global hotkey (feature 5).
+    /// True while the window is hidden by the hotkey or the menu bar item.
     private var hiddenByHotkey = false
-    /// True only during our own orderOut calls. AppKit asks whether the
+    /// True after a real quit has been asked for (quitApp()) and until
+    /// the app ends. Without it, a deferred termination ask that arrives
+    /// a few seconds after a hotkey hide cannot be told apart from a
+    /// real Cmd+Q while hidden.
+    private var quitApproved = false
+    /// True only during our own orderOut calls. AppKit can ask whether the
     /// app should terminate during that call even though the user asked
     /// for no quit; applicationShouldTerminate uses this to tell that
     /// automatic ask apart from a real Cmd+Q while hidden.
     private var hideInProgress = false
+
+    /// Mark the window hidden: stop AppKit from automatically ending the
+    /// app just because no window is visible. A real quit (Cmd+Q, menu
+    /// bar Quit, system logout) still ends it.
+    private func noteHidden() {
+        if !hiddenByHotkey {
+            hiddenByHotkey = true
+            ProcessInfo.processInfo.disableAutomaticTermination(
+                "Clover Terminal window is hidden by the global hotkey; the bundled server must stay up")
+        }
+    }
+
+    /// Mark the window shown again and re-enable automatic termination.
+    private func noteShown() {
+        if hiddenByHotkey {
+            hiddenByHotkey = false
+            ProcessInfo.processInfo.enableAutomaticTermination(
+                "Clover Terminal window is shown again")
+        }
+    }
     private var priceTimer: Timer?
 
     // MARK: - Lifecycle
@@ -111,12 +136,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             if self.window.isVisible {
                 // Same rule as the hotkey: hiding must not quit the app
                 // when keep-running is off, or Show has nothing to show.
-                self.hiddenByHotkey = true
+                self.noteHidden()
                 self.hideInProgress = true
                 self.window.orderOut(nil)
                 self.hideInProgress = false
             } else {
-                self.hiddenByHotkey = false
+                self.noteShown()
                 self.window.makeKeyAndOrderFront(nil)
                 NSApp.activate(ignoringOtherApps: true)
             }
@@ -129,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             self?.showPreferences(nil)
         }
         menuBar.onQuit = { [weak self] in
-            self?.quitApp()
+            self?.quitApp(nil)
         }
         menuBar.isWindowVisible = { [weak self] in self?.window.isVisible ?? true }
         menuBar.isServerRunning = { [weak self] in self?.serverHealthy ?? false }
@@ -151,14 +176,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     /// Real quit for real: stop the server children, then terminate.
-    /// Works while hidden too (feature 5 fix): clear the hidden flags
-    /// first so applicationShouldTerminate does not treat it as the
-    /// automatic ask from orderOut.
-    private func quitApp() {
-        hiddenByHotkey = false
+    /// Works while hidden too (feature 5 fix).
+    @objc private func quitApp(_ sender: Any?) {
+        quitApproved = true
         hideInProgress = false
-        supervisor?.stop()
+        stopSupervisorForQuit()
         NSApp.terminate(nil)
+    }
+
+    /// Stop the bundled server once, for a real quit. supervisor.stop()
+    /// is not idempotent (it logs lines and closes handles), so a quit
+    /// that asks twice (Quit item, then AppKit's termination ask) stops
+    /// it only on the first ask.
+    private var supervisorStopped = false
+    private func stopSupervisorForQuit() {
+        guard !supervisorStopped else { return }
+        supervisorStopped = true
+        supervisor?.stop()
     }
 
     // MODIFIED by Clover Terminal (feature 5): the shortcut toggles the
@@ -189,7 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             // its server and the hotkey) alive in the background.
             hideMainWindowForHotkey()
         } else {
-            hiddenByHotkey = false
+            noteShown()
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -203,14 +237,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         // Flags first: orderOut synchronously asks whether the app should
         // terminate after its last window closed. `hideInProgress` tells
         // that automatic ask apart from a real quit while hidden; the
-        // ask is cancelled, then the flags are released.
-        hiddenByHotkey = true
+        // ask is cancelled. noteHidden() also disables automatic
+        // termination, so AppKit does not ask again a few seconds later
+        // and end the hidden app (with its server) on its own.
+        noteHidden()
         hideInProgress = true
         window.orderOut(nil)
         hideInProgress = false
     }
 
-    /// Start asking the page for the focused chart's latest price, so the
+    /// Start asking the page for the focused chart's latest price
     /// menu bar price option has text to show. Cheap: one short query every
     /// 5 seconds, only while the option is on.
     private func startPricePollingIfNeeded() {
@@ -242,6 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// panel to the Log tab (the page reads the window name). Opening the
     /// Log counts as viewing the alerts, so the badge clears (feature 2).
     private func bringForwardAndOpenAlerts() {
+        noteShown()
         if !window.isVisible {
             window.makeKeyAndOrderFront(nil)
         }
@@ -270,15 +307,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // The only ask we refuse is the automatic one during our own
-        // orderOut (hideInProgress, just above). Every other ask is a
-        // real quit — Cmd+Q, the menu bar Quit item, or a system
-        // logout/shutdown — even while the window is hidden by the
-        // hotkey, so a hidden app stops its server and ends.
+        // The synchronous ask during orderOut (hideInProgress): cancel it.
         if hideInProgress {
             return .terminateCancel
         }
-        supervisor?.stop()
+        // The deferred ask a few seconds after hiding (the window is
+        // still hidden and no real quit was asked for): cancel it too.
+        // `quitApproved` is set only by quitApp(), so a real Cmd+Q or
+        // menu bar Quit still ends the app and stops the server.
+        if hiddenByHotkey, !quitApproved {
+            return .terminateCancel
+        }
+        stopSupervisorForQuit()
         return .terminateNow
     }
 
@@ -533,7 +573,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit Clover Terminal", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        // Routed through quitApp() (target below) so a Cmd+Q while the
+        // window is hidden by the hotkey sets quitApproved first and
+        // applicationShouldTerminate approves it, while the deferred
+        // automatic ask a few seconds after hiding is cancelled.
+        appMenu.addItem(withTitle: "Quit Clover Terminal", action: #selector(quitApp(_:)), keyEquivalent: "q").target = self
         appItem.submenu = appMenu
 
         let editItem = NSMenuItem()

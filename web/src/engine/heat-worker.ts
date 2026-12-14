@@ -12,8 +12,8 @@
  * in step with it.
  */
 import heatUrl from '../wasm/heatmap/heatmap.wasm?url';
-/* MODIFIED by Clover Terminal: the funding/OI bands (Feature 1) fold raw steps to the chart's bars from the engine's view array — no watchBars, no Rust change. */
-import { foldHeat, shadeOf, type HeatSeries, type HeatSourceKind } from './funding-heat';
+/* MODIFIED by Clover Terminal: the funding/OI bands (Feature 1) fold raw steps to the chart's bars from the engine's view array — no watchBars, no Rust change. The robust clamp (Item 2) sets their scale. */
+import { foldHeat, robustClamp, shadeOf, type HeatSeries, type HeatSourceKind } from './funding-heat';
 import { COLUMNS, ROWS, SAMPLE_MS, short, type HeatSettings } from '../lib/heatmap';
 import { deflate, HOUR_COLUMNS, inflate, loadHours, prune, saveHour } from './heat-store';
 import { loadWasm } from '../lib/wasm-load';
@@ -58,7 +58,8 @@ export interface HeatLevels {
   most: number;
 }
 
-export type HeatOut = { t: 'hover'; id: string; cell: HeatHover | null } | { t: 'levels'; id: string; levels: HeatLevels } | { t: 'heatinfo'; id: string; kind: HeatSourceKind | null; first: number; last: number; maxAbs: number; at: number; value: number } | { t: 'heatpoint'; id: string; time: number; value: number; change: number };
+export type HeatOut = { t: 'hover'; id: string; cell: HeatHover | null } | { t: 'levels'; id: string; levels: HeatLevels } | { t: 'heatinfo'; id: string; kind: HeatSourceKind | null; first: number; last: number; maxAbs: number; clampAbs: number; at: number; value: number } | { t: 'heatpoint'; id: string; time: number; value: number; change: number };
+/* MODIFIED by Clover Terminal (Item 2): `heatinfo` carries `clampAbs`, the robust scale end the legend shows. */
 
 interface Heat {
   memory: WebAssembly.Memory;
@@ -321,16 +322,20 @@ class Chart {
     let first = Number.NaN;
     let last = Number.NaN;
     let maxAbs = 0;
+    const scaled: number[] = [];
     for (const p of points) {
       const val = this.bandKind_ === 'oi' ? p.change : p.value;
       if (!Number.isFinite(val)) continue;
       if (!Number.isFinite(first)) first = p.time;
       last = p.time;
       maxAbs = Math.max(maxAbs, Math.abs(val));
+      scaled.push(val);
     }
-    this.bandSeries = { points, first, last, maxAbs };
+    // MODIFIED by Clover Terminal (Item 2): the shades use the robust clamp, not the largest value.
+    const clampAbs = robustClamp(scaled);
+    this.bandSeries = { points, first, last, maxAbs, clampAbs };
     this.bandKey = key;
-    const infoKey = `${this.bandKind_}|${first}|${last}|${maxAbs}`;
+    const infoKey = `${this.bandKind_}|${first}|${last}|${maxAbs}|${clampAbs}`;
     if (infoKey !== this.bandInfoKey) {
       this.bandInfoKey = infoKey;
       const at = this.hoverAt ?? Number.NaN;
@@ -342,6 +347,7 @@ class Chart {
         first,
         last,
         maxAbs,
+        clampAbs,
         at,
         value: point ? (this.bandKind_ === 'oi' ? point.change : point.value) : Number.NaN,
       });
@@ -476,10 +482,12 @@ class Chart {
     const kind = this.bandKind_;
     const gamma = settings?.gamma ?? 1;
     const opacity = settings?.opacity ?? 1;
+    // MODIFIED by Clover Terminal (Item 2): shade against the robust clamp; values past it saturate.
+    const scale = series.clampAbs > 0 ? series.clampAbs : series.maxAbs;
     ctx.globalAlpha = opacity;
     for (const p of series.points) {
       const value = kind === 'oi' ? p.change : p.value;
-      const shade = shadeOf(value, series.maxAbs, gamma);
+      const shade = shadeOf(value, scale, gamma);
       if (shade < 0) continue;
       const color = colors[shade];
       if (!color) continue;

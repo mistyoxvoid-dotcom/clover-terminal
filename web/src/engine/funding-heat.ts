@@ -14,11 +14,19 @@
  * not from the absolute value alone. A diverging scale is used instead:
  * negative funding shades through the colormap's low end, zero sits at the
  * ramp's middle shade, positive shades through the high end, with the ends
- * clamped. The legend shows the real values (-max … 0 … +max, percent per
+ * clamped. The legend shows the clamp (-clamp … 0 … +clamp, percent per
  * eight hours) so a colour can always be read back to a number.
  *
+ * The clamp is robust (MODIFIED by Clover Terminal): it is the larger
+ * magnitude of the 2nd and 98th percentiles of the signed values in view,
+ * not the single largest value. One spike therefore saturates at the ramp's
+ * end instead of stretching the scale and leaving most bars pale. With
+ * fewer than 20 values, or a percentile of zero, the largest value is the
+ * clamp, as before.
+ *
  * OI heat is the change of total OI from one bar to the next, in percent of
- * the previous bar, on the same diverging scale. Its legend shows percent.
+ * the previous bar, on the same diverging scale. Its legend shows percent,
+ * and its clamp is worked out the same robust way.
  *
  * No new network call: both endpoints are already listed, and already used
  * by the OI study and by Frost `served.ts`.
@@ -42,11 +50,13 @@ export interface HeatSeries {
   /** First and last bar times with data; NaN when none. */
   first: number;
   last: number;
-  /** The largest absolute scaled value (funding %/8h, or OI change %), for the legend. */
+  /** The largest absolute scaled value (funding %/8h, or OI change %). */
   maxAbs: number;
+  /** MODIFIED by Clover Terminal: the robust scale end the shades use (the 2nd-98th percentile clamp); the legend shows this. */
+  clampAbs: number;
 }
 
-export const emptySeries = (): HeatSeries => ({ points: [], first: Number.NaN, last: Number.NaN, maxAbs: 0 });
+export const emptySeries = (): HeatSeries => ({ points: [], first: Number.NaN, last: Number.NaN, maxAbs: 0, clampAbs: 0 });
 
 interface Candles {
   time: number[];
@@ -130,19 +140,44 @@ export function foldHeat(kind: HeatSourceKind, steps: Candles, times: readonly n
   return out;
 }
 
-/** First/last data times and the largest absolute scaled value. */
+/**
+ * MODIFIED by Clover Terminal: the robust scale end for `values` — the
+ * larger magnitude of the 2nd and 98th percentiles (linear interpolation),
+ * so the ends of the signed range clamp about the outer 2% on each side.
+ * Falls back to the largest absolute value when there are fewer than 20
+ * values or the percentiles are zero, where a percentile means nothing.
+ */
+export function robustClamp(values: readonly number[]): number {
+  const finite = values.filter(Number.isFinite);
+  if (finite.length === 0) return 0;
+  const maxAbs = Math.max(...finite.map(Math.abs));
+  if (finite.length < 20 || !(maxAbs > 0)) return maxAbs;
+  const sorted = [...finite].sort((a, b) => a - b);
+  const at = (q: number): number => {
+    const pos = q * (sorted.length - 1);
+    const lo = Math.floor(pos);
+    const hi = Math.min(sorted.length - 1, lo + 1);
+    return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (pos - lo);
+  };
+  const clamp = Math.max(Math.abs(at(0.02)), Math.abs(at(0.98)));
+  return clamp > 0 ? clamp : maxAbs;
+}
+
+/** First/last data times, the largest absolute scaled value, and its robust clamp. */
 export function summarize(kind: HeatSourceKind, points: readonly HeatPoint[]): HeatSeries {
   let first = Number.NaN;
   let last = Number.NaN;
   let maxAbs = 0;
+  const values: number[] = [];
   for (const p of points) {
     const v = kind === 'oi' ? p.change : p.value;
     if (!Number.isFinite(v)) continue;
     if (!Number.isFinite(first)) first = p.time;
     last = p.time;
     maxAbs = Math.max(maxAbs, Math.abs(v));
+    values.push(v);
   }
-  return { points: [...points], first, last, maxAbs };
+  return { points: [...points], first, last, maxAbs, clampAbs: robustClamp(values) };
 }
 
 /**

@@ -31,7 +31,7 @@ let worker: Worker | null = null;
 const hovers = new Map<string, (cell: HeatHover | null) => void>();
 const levelsOf = new Map<string, (levels: HeatLevels) => void>();
 /* MODIFIED by Clover Terminal: the funding/OI mode's reports (Feature 1). */
-const heatInfos = new Map<string, (m: { kind: HeatSourceKind | null; first: number; last: number; maxAbs: number; at: number; value: number }) => void>();
+const heatInfos = new Map<string, (m: { kind: HeatSourceKind | null; first: number; last: number; maxAbs: number; clampAbs: number; at: number; value: number }) => void>();
 const heatPoints = new Map<string, (p: { time: number; value: number; change: number }) => void>();
 
 function heat(): Worker {
@@ -226,7 +226,7 @@ export function Heatmap(own: HeatmapProps) {
     levelsOf.set(id, setLevels);
     /* MODIFIED by Clover Terminal (Feature 1): the funding/OI mode's reports. */
     heatInfos.set(id, (m) => {
-      setHeatInfo(m.kind ? { first: m.first, last: m.last, maxAbs: m.maxAbs } : null);
+      setHeatInfo(m.kind ? { first: m.first, last: m.last, maxAbs: m.maxAbs, clampAbs: m.clampAbs } : null);
       setHeatHover(Number.isFinite(m.at) && Number.isFinite(m.value) ? { time: m.at, value: m.value, change: m.value } : null);
     });
     heatPoints.set(id, (p) => setHeatHover(Number.isFinite(p.time) ? p : null));
@@ -331,7 +331,7 @@ export function Heatmap(own: HeatmapProps) {
   /** MODIFIED by Clover Terminal: the funding/OI mode's raw steps (Feature 1), folded to the chart's bars in the heat worker. */
   const [heatSteps, setHeatSteps] = createSignal<{ kind: HeatSourceKind; steps: unknown } | null>(null);
   /** The folded series' reach and scale, for the legend and the missing-data line. */
-  const [heatInfo, setHeatInfo] = createSignal<{ first: number; last: number; maxAbs: number } | null>(null);
+  const [heatInfo, setHeatInfo] = createSignal<{ first: number; last: number; maxAbs: number; clampAbs: number } | null>(null);
   /* MODIFIED by Clover Terminal (Feature 1): the bar under the pointer, for the hover readout. */
   const [heatHover, setHeatHover] = createSignal<{ time: number; value: number; change: number } | null>(null);
   let heatLoad = 0;
@@ -450,16 +450,17 @@ export function Heatmap(own: HeatmapProps) {
       <Show when={settings().toolbar}>
         <div class="heatbar" onPointerDown={(e) => e.stopPropagation()}>
           <b>{tl('Heatmap')}</b>
-          {/* MODIFIED by Clover Terminal (Feature 1): the legend for the funding/OI mode, with the real values. */}
+          {/* MODIFIED by Clover Terminal (Feature 1, Item 2): the legend for the funding/OI mode shows the robust clamp, not the largest value. */}
           <Show when={settings().source !== 'book'}>
-            <span class="heat-legend" data-tip="The colour a bar stands for, with the largest value on this chart">
+            <span class="heat-legend" data-tip="The colour a bar stands for. The scale ends at the 2nd to 98th percentile clamp; values past it take the end colour.">
               <span>{settings().source === 'funding' ? tl('Funding') : tl('Open interest')}</span>
               <span class="heat-ramp wide" style={{ background: ramp() }} />
               <span class="heat-legend-vals">
-                <span>{settings().source === 'funding' ? fundingText(-(heatInfo()?.maxAbs ?? 0)) : oiChangeText(-(heatInfo()?.maxAbs ?? 0))}</span>
+                <span>{settings().source === 'funding' ? fundingText(-(heatInfo()?.clampAbs ?? 0)) : oiChangeText(-(heatInfo()?.clampAbs ?? 0))}</span>
                 <span>0</span>
-                <span>{settings().source === 'funding' ? fundingText(heatInfo()?.maxAbs ?? 0) : oiChangeText(heatInfo()?.maxAbs ?? 0)}</span>
+                <span>{settings().source === 'funding' ? fundingText(heatInfo()?.clampAbs ?? 0) : oiChangeText(heatInfo()?.clampAbs ?? 0)}</span>
               </span>
+              <span class="heat-legend-clamp">{tl('clamped')}</span>
             </span>
           </Show>
           <Slider />

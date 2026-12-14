@@ -242,6 +242,8 @@ const BAIT: &[&str] = &[
     "guaranteed profit", "guaranteed return", "100% profit", "risk free profit", "recover your funds", "funds recovery", "recover lost", "investment plan",
     "dm me", "d m me", "pm me", "inbox me", "message me on", "text me on", "whatsapp", "whats app", "telegram me", "add me on", "contact me on",
     "contact support", "contact admin", "support team", "customer support", "customer service", "help desk", "account manager", "official support", "clover support", "clover team", "clover admin",
+    // MODIFIED by Clover Terminal: the old brand's support phrases too, so posing as either brand is refused.
+    "tradoor support", "tradoor team", "tradoor admin", "from support", "support here",
     "frasa pemulihan", "kunci pribadi", "kunci privat", "hubungi admin", "chat admin", "hubungi saya", "japri", "klaim airdrop", "verifikasi dompet",
 ];
 

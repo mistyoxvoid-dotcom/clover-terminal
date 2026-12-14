@@ -195,8 +195,23 @@ final class Supervisor {
         env["TRADOOR_BIND"] = "127.0.0.1:\(serverPort)"
         env["TRADOOR_LOCAL_MODE"] = "true"
         env["TRADOOR_CATALOG_URL"] = "http://127.0.0.1:\(serverPort)/api/catalog"
-        // The app is one machine: no bot, no password, the browser here is its owner.
-        env["TRADOOR_LOCAL_PASSWORD"] = ""
+        // MODIFIED by Clover Terminal (feature 3): user-entered server secrets
+        // come from the Keychain, passed only as environment variables at
+        // launch. They are not written to disk, the log or the database.
+        // A secret already in the launching environment (developer use) still
+        // wins, so a shell can override without touching the Keychain.
+        let migrated = KeychainStore.migrateFromEnvironmentIfNeeded()
+        if !migrated.isEmpty {
+            log("moved into the Keychain from the launching environment: \(migrated.joined(separator: ", "))")
+        }
+        for (name, value) in KeychainStore.serverEnvironment() where env[name]?.isEmpty ?? true {
+            env[name] = value
+        }
+        // The app is one machine: no bot, no password unless the user set one
+        // in the Keychain, the browser here is its owner.
+        if env["TRADOOR_LOCAL_PASSWORD"] == nil {
+            env["TRADOOR_LOCAL_PASSWORD"] = ""
+        }
         env["RUST_BACKTRACE"] = "1"
 
         let p = Process()

@@ -65,6 +65,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             guard let self else { return }
             self.applyMenuBarSettings()
         }
+        // MODIFIED by Clover Terminal (feature 3): a changed secret applies
+        // from the next launch of the bundled server. Nothing restarts now.
+        preferences.onSecretsChanged = {}
     }
 
     /// Menu bar wiring (feature 2). The callbacks hop to the main queue

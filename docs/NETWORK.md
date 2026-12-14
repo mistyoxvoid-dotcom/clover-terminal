@@ -14,6 +14,18 @@ to the app shell inside the same process (WKScriptMessageHandler).
 
 No new outbound connection. The badge is a local Dock label.
 
+## Keychain secrets (feature 3)
+
+No new outbound connection. User-entered server secrets (Telegram and
+Discord bot keys, admin key, local password, history key) are read from
+the login Keychain and passed to the bundled server as environment
+variables at launch. They go to no new destination: the server uses a
+Telegram or Discord secret only when one is set, and then only to that
+service. The local password is the one exception to "this Mac only":
+with it set, the server also answers other devices on your network (see
+`README.md`, "Local mode"). The app leaves it empty unless you set it in
+Preferences → Server Secrets.
+
 ## Auto-update (feature 4, later)
 
 When Sparkle is added, the app will fetch an appcast from a single feed

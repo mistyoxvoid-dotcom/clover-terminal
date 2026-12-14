@@ -26,8 +26,17 @@ final class PreferencesWindow: NSObject {
     var sendTestNotification: (() -> Void)?
     /// Called when the user changes menu-bar / keep-running settings.
     var onFeature2SettingsChanged: (() -> Void)?
+    /// Called after a Keychain secret changes (feature 3): the new values
+    /// apply from the next launch of the bundled server.
+    var onSecretsChanged: (() -> Void)?
+    /// Status labels per secret row, rebuilt each time the window shows.
+    private var secretStatusLabels: [String: NSTextField] = [:]
+    /// The one shared entry field for the selected secret row.
+    private var secretField: NSTextField?
+    private var selectedSecret: String?
 
     func show() {
+        refreshSecretStatuses()
         if let window {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -121,8 +130,37 @@ final class PreferencesWindow: NSObject {
         showPrice.state = SettingsStore.bool(SettingsStore.Key.showMenuBarPrice) ? .on : .off
         stack.addArrangedSubview(showPrice)
 
+        // MARK: - Feature 3: Keychain secrets (MODIFIED by Clover Terminal)
+        heading("Server Secrets (Keychain)")
+        body("Bot tokens and keys the bundled server uses are kept in your login Keychain, never in a file, the log or the database. The app passes them to the server as environment variables when it starts; a change here applies from the next launch. Only whether each secret is set is shown, never its value. Trading keys entered in the web page stay in that page's own encrypted vault and are not stored here. With ad-hoc signing macOS may ask for Keychain access again after a rebuild; a Developer ID signature fixes that.")
+        for envName in KeychainStore.secretEnvNames {
+            let title = KeychainStore.titles[envName] ?? envName
+            let row = NSStackView()
+            row.orientation = .horizontal
+            row.spacing = 8
+            row.alignment = .centerY
+            let nameLabel = NSTextField(labelWithString: title)
+            nameLabel.font = .systemFont(ofSize: 12)
+            nameLabel.setContentHuggingPriority(.required, for: .horizontal)
+            let statusLabel = NSTextField(labelWithString: KeychainStore.isSet(envName) ? "Set" : "Not set")
+            statusLabel.font = .systemFont(ofSize: 12)
+            statusLabel.textColor = .secondaryLabelColor
+            let edit = NSButton(title: "Add or replace…", target: self, action: #selector(editSecret(_:)))
+            edit.bezelStyle = .rounded
+            edit.tag = KeychainStore.secretEnvNames.firstIndex(of: envName) ?? 0
+            let remove = NSButton(title: "Delete", target: self, action: #selector(deleteSecret(_:)))
+            remove.bezelStyle = .rounded
+            remove.tag = edit.tag
+            row.addArrangedSubview(nameLabel)
+            row.addArrangedSubview(statusLabel)
+            row.addArrangedSubview(edit)
+            row.addArrangedSubview(remove)
+            stack.addArrangedSubview(row)
+            secretStatusLabels[envName] = statusLabel
+        }
+
         heading("More settings soon")
-        body("Keychain secrets, auto-update and the global hotkey get their own sections here as they land.")
+        body("Auto-update and the global hotkey get their own sections here as they land.")
 
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
@@ -162,6 +200,54 @@ final class PreferencesWindow: NSObject {
         let on = sender.state == .on
         SettingsStore.set(on, SettingsStore.Key.showMenuBarPrice)
         onFeature2SettingsChanged?()
+    }
+
+    // MARK: - Feature 3 secret rows (MODIFIED by Clover Terminal)
+
+    @objc private func editSecret(_ sender: NSButton) {
+        guard KeychainStore.secretEnvNames.indices.contains(sender.tag) else { return }
+        let envName = KeychainStore.secretEnvNames[sender.tag]
+        selectedSecret = envName
+        let alert = NSAlert()
+        alert.messageText = "Add or replace secret"
+        alert.informativeText = "\(KeychainStore.titles[envName] ?? envName). The value is stored in your login Keychain and passed to the server at launch. It is never shown again."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        field.placeholderString = "Paste the secret here"
+        secretField = field
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save to Keychain")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        if alert.runModal() == .alertFirstButtonReturn {
+            let ok = KeychainStore.set(envName, value: field.stringValue)
+            field.stringValue = ""
+            if ok {
+                refreshSecretStatuses()
+                onSecretsChanged?()
+            } else {
+                let fail = NSAlert()
+                fail.messageText = "Could not save to the Keychain"
+                fail.informativeText = "Keychain access was refused or failed. Nothing was stored."
+                fail.addButton(withTitle: "OK")
+                fail.runModal()
+            }
+        }
+        secretField = nil
+    }
+
+    @objc private func deleteSecret(_ sender: NSButton) {
+        guard KeychainStore.secretEnvNames.indices.contains(sender.tag) else { return }
+        let envName = KeychainStore.secretEnvNames[sender.tag]
+        if KeychainStore.delete(envName) {
+            refreshSecretStatuses()
+            onSecretsChanged?()
+        }
+    }
+
+    private func refreshSecretStatuses() {
+        for (envName, label) in secretStatusLabels {
+            label.stringValue = KeychainStore.isSet(envName) ? "Set" : "Not set"
+        }
     }
 
     @objc private func askNow(_ sender: Any?) {

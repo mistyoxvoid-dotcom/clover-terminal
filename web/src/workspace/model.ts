@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal (audit feature C): the correlation panel type. */
 /**
  * The workspace: a tree of splits and tab groups, the panels in it, the link
  * groups that make panels follow one market, and theme overrides. Stored whole
@@ -15,7 +16,7 @@ const isSectionItem = (v: unknown): v is string => typeof v === 'string' && isSe
 import { allTimeframes, FAVORITE_TIMEFRAMES, isTimeframe, TIMEFRAMES, tfLonger, tfMs } from '../lib/timeframes';
 
 /** What a new panel can be. `tpo` is a preset: a chart drawn as TPO profiles. */
-export type PanelType = 'chart' | 'watchlist' | 'tpo' | 'values' | 'liquidations' | 'liqmap' | 'flow' | 'signals' | 'alerts' | 'dom' | 'tape' | 'econ' | 'trade' | 'positions';
+export type PanelType = 'chart' | 'watchlist' | 'tpo' | 'values' | 'liquidations' | 'liqmap' | 'flow' | 'signals' | 'alerts' | 'dom' | 'tape' | 'econ' | 'trade' | 'positions' | 'correlation';
 
 /** How a footprint level reads, named as every footprint chart names them. */
 export const FOOTPRINT_MODES: readonly { value: string; label: string }[] = [
@@ -65,8 +66,8 @@ export function tpoFits(period: string, timeframe: string): boolean {
 export type LinkColor = 'green' | 'blue' | 'red' | 'yellow';
 
 export const LINK_COLORS: readonly LinkColor[] = ['green', 'blue', 'red', 'yellow'];
-export const PANEL_TYPES: readonly PanelType[] = ['chart', 'watchlist', 'tpo', 'values', 'dom', 'tape', 'trade', 'positions', 'liquidations', 'liqmap', 'flow', 'signals', 'alerts', 'econ'];
-export const PANEL_TITLE: Record<PanelType, string> = { chart: 'Chart', watchlist: 'Watchlist', tpo: 'TPO', values: 'Values', liquidations: 'Liquidations', liqmap: 'Liquidation Map', flow: 'Flow', signals: 'Signal', alerts: 'Alerts', dom: 'DOM', tape: 'Tape', econ: 'US Economic Calendar', trade: 'Trade · Testnet', positions: 'Positions · Testnet' };
+export const PANEL_TYPES: readonly PanelType[] = ['chart', 'watchlist', 'tpo', 'values', 'dom', 'tape', 'trade', 'positions', 'liquidations', 'liqmap', 'flow', 'signals', 'alerts', 'econ', 'correlation'];
+export const PANEL_TITLE: Record<PanelType, string> = { chart: 'Chart', watchlist: 'Watchlist', tpo: 'TPO', values: 'Values', liquidations: 'Liquidations', liqmap: 'Liquidation Map', flow: 'Flow', signals: 'Signal', alerts: 'Alerts', dom: 'DOM', tape: 'Tape', econ: 'US Economic Calendar', trade: 'Trade · Testnet', positions: 'Positions · Testnet', correlation: 'Correlation' };
 
 interface PanelBase {
   id: string;
@@ -243,6 +244,15 @@ export interface EconPanelState extends PanelBase {
   scope: 'all' | 'core';
 }
 
+/** Pearson correlation over returns between the chosen markets (audit feature C); see panels/CorrelationPanel. */
+export interface CorrelationPanelState extends PanelBase {
+  type: 'correlation';
+  /** Markets on one venue, at most 50 (lib/correlation MAX_SYMBOLS). */
+  symbols: string[];
+  /** '1h' or '1d' — carried in the base timeframe. */
+  lookback: number;
+}
+
 /** The order ticket for its market, on Hyperliquid; see panels/TradePanel. */
 /** The order ticket; its kind and account are kept in the browser (trade/), not here. */
 export interface TradePanelState extends PanelBase {
@@ -256,7 +266,7 @@ export interface PositionsPanelState extends PanelBase {
   type: 'positions';
 }
 
-export type Panel = ChartPanelState | WatchlistPanelState | ValuesPanelState | LiquidationsPanelState | LiqMapPanelState | FlowPanelState | SignalsPanelState | AlertsPanelState | DomPanelState | TapePanelState | EconPanelState | TradePanelState | PositionsPanelState;
+export type Panel = ChartPanelState | WatchlistPanelState | ValuesPanelState | LiquidationsPanelState | LiqMapPanelState | FlowPanelState | SignalsPanelState | AlertsPanelState | DomPanelState | TapePanelState | EconPanelState | TradePanelState | PositionsPanelState | CorrelationPanelState;
 
 export interface SplitNode {
   kind: 'split';
@@ -394,6 +404,8 @@ export function newPanel(type: PanelType, from?: Partial<Pick<PanelBase, 'link' 
       return { ...base, type, minUsd: 0, unit: 'usd' };
     case 'econ':
       return { ...base, type, scope: 'all' };
+    case 'correlation':
+      return { ...base, type, timeframe: from?.timeframe === '1d' ? '1d' : '1h', symbols: ['binance-perp:BTCUSDT', 'binance-perp:ETHUSDT', 'binance-perp:SOLUSDT', 'binance-perp:XRPUSDT', 'binance-perp:DOGEUSDT'], lookback: 500 };
     case 'trade':
       return { ...base, type };
     case 'positions':
@@ -566,6 +578,10 @@ function readPanel(id: string, raw: unknown): Panel | null {
   } else if (p.type === 'signals') {
     if (raw.side === 'bear' || raw.side === 'bull') p.side = raw.side;
     if (raw.view === 'record') p.view = 'record';
+  } else if (p.type === 'correlation') {
+    if (Array.isArray(raw.symbols)) p.symbols = [...new Set(raw.symbols.filter((m: unknown): m is string => isMarket(m)))].slice(0, 50);
+    const lb = Number(raw.lookback);
+    if (Number.isInteger(lb) && lb >= 20 && lb <= 5000) p.lookback = lb;
   } else if (p.type === 'values' && raw.basis === 'tpo') {
     p.basis = 'tpo';
   }

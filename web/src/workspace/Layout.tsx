@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal (audit feature C): the correlation panel type. */
 /**
  * The terminal layout: splits with draggable gutters, tab groups, and docking
  * by dragging a tab onto another group's centre or edge — or onto a tab
@@ -22,6 +23,7 @@ import { tl, tlf } from '../lib/i18n';
 const MobileShell = lazy(() => import('./MobileShell').then((m) => ({ default: m.MobileShell })));
 // Side panels, fetched when a layout shows one: the chart and watchlist come first.
 const EconPanel = lazy(() => import('../panels/EconPanel').then((m) => ({ default: m.EconPanel })));
+const CorrelationPanel = lazy(() => import('../panels/CorrelationPanel').then((m) => ({ default: m.CorrelationPanel })));
 const Trading = lazy(() => import('../panels/trading'));
 const WatchlistPanel = lazy(() => import('../panels/WatchlistPanel').then((m) => ({ default: m.WatchlistPanel })));
 const ValuesPanel = lazy(() => import('../panels/ValuesPanel').then((m) => ({ default: m.ValuesPanel })));
@@ -386,6 +388,8 @@ export function PanelView(props: { panel: Panel }) {
       return <TapePanel panel={p} />;
     case 'econ':
       return <EconPanel panel={p} />;
+    case 'correlation':
+      return <CorrelationPanel panel={p} />;
     case 'trade':
     case 'positions':
       return <Trading panel={p} />;

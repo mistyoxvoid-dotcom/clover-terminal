@@ -1,13 +1,13 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Handoff — Clover Terminal (macOS)
 
-State at the last commit on `main`: audit feature B (script and
-drawing library) is the newest commit below, on top of feature A
-(funding/OI heat mode) and Step 0 (`fc706ce`, live audit numbers and
-`/api/community` local-only confirmed). Batch 3 feature C
-(correlation matrix) is not built yet; see `docs/AUDIT-DATA.md` for
-its design. Feature 9 (journal analytics) is under them. Nothing is
-pushed.
+State at the last commit on `main`: audit feature C (correlation
+matrix panel) is the newest commit below, on top of feature B
+(script and drawing library), feature A (funding/OI heat mode) and
+Step 0 (`fc706ce`, live audit numbers and `/api/community`
+local-only confirmed). All three audit features of this batch are
+built and committed, one commit each. Feature 9 (journal analytics)
+is under them. Nothing is pushed.
 The five native features are committed one per commit on top of the
 earlier brand/profile work, with a review fix on top. Feature 5 is now
 Working: the user hand-tested the recorder on a real keyboard
@@ -18,6 +18,15 @@ is the newest one below when present.
 
 ## Commits (newest first)
 
+- Audit feature C (this batch) — Correlation matrix panel; see
+  FEATURES.md row C. Live-tested: 5-symbol 1h grid matched an
+  independent hand calculation on all six checked pairs, a
+  10-symbol 1d load finished in about 12-16 s, a bogus symbol showed
+  the "Could not load" note with a dash row, and Cancel kept the
+  last finished grid. Frost `correlation()` cross-check could not be
+  completed (its keep stays empty on the ETH chart at windows
+  10/100/500; probe plots of the other market did render) - see the
+  row's limits. Test panels removed afterwards.
 - Audit feature B (this batch) — Script and drawing library; see
   FEATURES.md row B. Live-tested: export, tag, delete and re-import
   round-trips for a Frost Script and a drawing; damaged, deny-named
@@ -112,7 +121,10 @@ Keychain prompt during the build — allow it, or the build waits.
 5. **Not tested:** native Intel window start (server slice only);
    notification permission-denied path; Telegram/Discord link pages
    (need bot keys on the server); layer-8 alert-window screen capture.
-6. **Test leftovers:** none intended. Hotkey prefs hold the user's
+6. **Test leftovers:** none intended. The correlation live test's
+   panels and the CorrCheck Frost script/study were removed; the
+   server workspace reads alerts, chart x2, flow, liquidations,
+   signals, values, watchlist. Hotkey prefs hold the user's
    hand-recorded Control+Option+G (left as set); the dummy Keychain
    secret and test alerts were deleted. `dist/` and `shots/` are
    git-ignored build/screenshot output.

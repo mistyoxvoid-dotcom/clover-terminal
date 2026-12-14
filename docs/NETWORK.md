@@ -72,3 +72,7 @@ minute so the newest bar stays current. Nothing else is contacted.
 ## Script and drawing library (audit feature B)
 
 No new outbound connection and no new endpoint. Export writes a local file (name, source/about/tags for a script; market, timeframe, kind, points, style and label for a drawing) built from an explicit field list and deny-list checked before it is written. Import reads a local file only: a script goes to the editor unsaved, a drawing is added new through the existing `POST /api/drawings`. Lists read the existing `GET /api/scripts` and `GET /api/drawings` on 127.0.0.1. Tags stay in the browser's localStorage (`clover:libraryTags`) and in exported files; nothing is sent anywhere new.
+
+## Correlation matrix (audit feature C)
+
+No new outbound connection and no new endpoint. The Correlation panel reads candles through the existing archive/cache-first `Series` (`web/src/engine/history.ts`): local archive partitions via the bundled server on 127.0.0.1, then the browser candle cache, then the existing REST relay paths (`/api/relay` to the venue) one symbol at a time with a progress indicator and a Cancel button. Lookbacks are 100–1000 bars, so a Binance-perp symbol costs one page (limit 1500) at 1h or 1d; other venues page at their existing limits. Symbols are not added to the recorder automatically and nothing is written to the server beyond the workspace copy of the panel itself (symbol list, timeframe, lookback). Correlation is computed in the page from the closes already loaded.

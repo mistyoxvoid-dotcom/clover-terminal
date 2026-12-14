@@ -2309,3 +2309,27 @@ textarea.jr-in { resize: vertical; line-height: 1.5; }
 .fp-split { display: flex; height: 5px; margin-bottom: 4px; border-radius: 2px; overflow: hidden; background: var(--border); }
 .fp-split .up { background: var(--bull); }
 .fp-split .down { background: var(--bear); }
+
+/* Correlation panel (audit feature C). */
+.corr { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+.corr-bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line, #2a2e35); flex: none; flex-wrap: wrap; }
+.corr-symbols { display: flex; align-items: center; gap: 6px; padding: 6px 8px; flex: none; flex-wrap: wrap; }
+.corr-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border: 1px solid var(--line, #2a2e35); border-radius: 999px; font-size: 12px; }
+.corr-x { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 2px; font-size: 14px; line-height: 1; }
+.corr-add { max-width: 240px; }
+.corr-count { font-size: 12px; }
+.corr-progress { display: flex; align-items: center; gap: 10px; padding: 4px 8px; flex: none; font-size: 12px; }
+.corr-progress progress { flex: 1; min-width: 80px; }
+.corr-note { margin: 0; padding: 4px 8px; font-size: 12px; flex: none; }
+.corr-warn { color: var(--warn, #f0b429); }
+.corr-gridwrap { flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 8px; }
+.corr-empty { color: var(--dim, #8a919c); font-size: 12px; }
+.corr-grid { border-collapse: separate; border-spacing: 2px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.corr-grid th, .corr-grid td { padding: 2px 5px; text-align: center; white-space: nowrap; }
+.corr-grid thead th, .corr-grid > tbody > tr > th { position: sticky; background: var(--panel, #171a1f); color: var(--dim, #8a919c); font-weight: 600; cursor: pointer; user-select: none; }
+.corr-grid thead th { top: 0; }
+.corr-grid > tbody > tr > th { left: 0; }
+.corr-corner { left: 0; z-index: 1; text-align: left !important; cursor: default !important; }
+.corr-grid th.corr-sort { color: var(--text, #e8eaed); }
+.corr-cell { border-radius: 3px; color: #fff; min-width: 34px; }
+.corr-foot { padding: 4px 8px 6px; font-size: 11px; flex: none; border-top: 1px solid var(--line, #2a2e35); }

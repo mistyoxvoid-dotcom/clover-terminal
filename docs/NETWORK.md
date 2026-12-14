@@ -45,3 +45,8 @@ connections. No reload happens and no page state is cleared.
 
 No new outbound connection. The picture is taken inside the app from the
 web view and saved or copied locally; nothing is sent anywhere.
+
+## Journal analytics (feature 9)
+
+No new outbound connection. The Analytics tab reads only the trades the
+journal has already loaded for this account, and computes in the page.

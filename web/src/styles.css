@@ -1855,6 +1855,9 @@ table.venues tr.off td { color: var(--dim); }
 .jx-table td { padding: 7px 8px; border-top: 1px solid var(--surface-2); text-align: right; white-space: nowrap; }
 .jx-table th:first-child, .jx-table td:first-child { padding-left: 0; text-align: left; }
 .jx-table th:last-child, .jx-table td:last-child { padding-right: 0; font-weight: 600; }
+/* MODIFIED by Clover Terminal (feature 9): the Analytics tab's tables.
+   Static rows (no click-to-history), hairline like the dashboard's. */
+.jx-table tr:not(.go) td.name { color: var(--text); }
 .jx-table .name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .jx-table .wide { width: 40%; min-width: 60px; }
 .jx-track { position: relative; height: 8px; background: var(--surface-2); }

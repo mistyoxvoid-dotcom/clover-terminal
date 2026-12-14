@@ -6,6 +6,11 @@
  * set its strategy and notes or close it by hand — and the weekly review. It
  * is kept for an account: until the browser signs in with Telegram, it shows
  * how, and nothing is written down.
+ *
+ * MODIFIED by Clover Terminal (feature 9): a fourth tab, Analytics, over
+ * the trades already loaded (win rate, average win/loss, profit factor,
+ * expectancy, best/worst day, by hour / weekday / symbol, equity with
+ * drawdown). No new network call.
  */
 import { batch, createMemo, createSignal, For, type JSX, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { Portal } from 'solid-js/web';
@@ -64,13 +69,18 @@ import {
   type TradePatch,
 } from './model';
 import { tl, tlf } from '../lib/i18n';
+// MODIFIED by Clover Terminal (feature 9): analytics groupings.
+import { bestWorstDay, byHour, bySymbol, byWeekday, equityDrawdown, type Bucket } from './analytics';
 
-type Tab = 'dashboard' | 'history' | 'review';
+type Tab = 'dashboard' | 'analytics' | 'history' | 'review';
 const TABS: [Tab, string][] = [
   ['dashboard', 'Dashboard'],
+  ['analytics', 'Analytics'],
   ['history', 'History'],
   ['review', 'Review'],
 ];
+// MODIFIED by Clover Terminal (feature 9): the tab the journal opens on, kept in prefs.
+const TAB_KEY = 'journal-tab';
 /** The server weighs trades against price every minute; the page asks again twice in that. */
 const REFRESH_MS = 30_000;
 
@@ -82,7 +92,10 @@ export function Journal() {
   const [trades, setTrades] = createSignal<Trade[]>([]);
   const [error, setError] = createSignal<string | null>(null);
   const [loaded, setLoaded] = createSignal(false);
-  const [tab, setTab] = createSignal<Tab>('dashboard');
+  // MODIFIED by Clover Terminal (feature 9): keep the open tab across a load,
+  // as the dashboard period and history view already keep theirs; default stays dashboard.
+  const [tab, setTabState] = createSignal<Tab>(readPref(TAB_KEY) === 'analytics' ? 'analytics' : 'dashboard');
+  const setTab = (t: Tab) => { setTabState(t); writePref(TAB_KEY, t); };
   const [focus, setFocus] = createSignal<Focus | null>(null);
   let body: HTMLDivElement | undefined;
   /** The trades as History lists them, drawn on the chart where each went, and the journal out of the way. */
@@ -232,6 +245,9 @@ export function Journal() {
             <Switch>
               <Match when={tab() === 'dashboard' && trades().length > 0}>
                 <Dashboard trades={trades()} price={price} onSelect={setSelected} onAll={() => setTab('history')} onFocus={openFocus} />
+              </Match>
+              <Match when={tab() === 'analytics' && trades().length > 0}>
+                <Analytics trades={trades()} />
               </Match>
               <Match when={tab() === 'history' && trades().length > 0}>
                 <History trades={trades()} price={price} onSelect={setSelected} focus={focus()} onUnfocus={() => setFocus(null)} onChart={showOnChart} />
@@ -657,6 +673,186 @@ type BreakdownId = 'pair' | 'side' | 'strategy';
 interface Focus {
   by: BreakdownId;
   value: string;
+}
+
+// MODIFIED by Clover Terminal (feature 9): the Analytics tab. Pure over the
+// trades already loaded; the same boxes, facts and tables as the dashboard.
+function Analytics(props: { trades: Trade[] }) {
+  const s = createMemo(() => stats(props.trades));
+  const days = createMemo(() => bestWorstDay(props.trades));
+  const hours = createMemo(() => byHour(props.trades));
+  const weekdays = createMemo(() => byWeekday(props.trades));
+  const symbols = createMemo(() => bySymbol(props.trades));
+  const curve = createMemo(() => equityDrawdown(props.trades));
+  const bucketRows = (rows: Bucket[], label: (b: Bucket) => string) => (
+    <div class="jx-scroll">
+      <table class="jx-table num">
+        <thead>
+          <tr>
+            <th />
+            <th>{tl('Trades')}</th>
+            <th>{tl('Win')}</th>
+            <th>P&L</th>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={rows}>
+            {(b) => (
+              <tr>
+                <td class="name">{label(b)}</td>
+                <td>{b.trades}</td>
+                <td>{b.winRate.toFixed(0)}%</td>
+                <td class={tone(b.pnl)}>{money(b.pnl)}</td>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </table>
+    </div>
+  );
+  return (
+    <div class="jx">
+      <div class="jx-bar">
+        <span class="dim num">
+          {s().closed} {tl('closed trades')} · {s().wins} {tl('won')} · {s().losses} {tl('lost')}
+        </span>
+      </div>
+      <Show when={s().closed > 0} fallback={<p class="jh-none dim">{tl('Nothing closed yet.')}</p>}>
+        <dl class="jx-facts num">
+          <div>
+            <dt>{tl('Win rate')}</dt>
+            <dd>{s().winRate.toFixed(1)}%</dd>
+          </div>
+          <div>
+            <dt>{tl('Average win')}</dt>
+            <dd class="bull">{money(s().avgWin)}</dd>
+          </div>
+          <div>
+            <dt>{tl('Average loss')}</dt>
+            <dd class="bear">{money(-s().avgLoss)}</dd>
+          </div>
+          <div>
+            <dt>{tl('Profit factor')}</dt>
+            <dd>{s().profitFactor === null ? '—' : s().profitFactor!.toFixed(2)}</dd>
+          </div>
+          <div>
+            <dt>{tl('Expectancy')}</dt>
+            <dd class={tone(s().expectancy)}>{money(s().expectancy)}</dd>
+          </div>
+          <div>
+            <dt>{tl('Drawdown')}</dt>
+            <dd class={s().maxDrawdown > 0 ? 'bear' : ''}>{money(-s().maxDrawdown)}</dd>
+          </div>
+        </dl>
+        <dl class="jx-facts num">
+          <Show when={days().best}>
+            {(d) => (
+              <div>
+                <dt>{tl('Best day')}</dt>
+                <dd class={tone(d().pnl)}>
+                  {d().day} · {money(d().pnl)}
+                </dd>
+              </div>
+            )}
+          </Show>
+          <Show when={days().worst}>
+            {(d) => (
+              <div>
+                <dt>{tl('Worst day')}</dt>
+                <dd class={tone(d().pnl)}>
+                  {d().day} · {money(d().pnl)}
+                </dd>
+              </div>
+            )}
+          </Show>
+        </dl>
+        <section class="jx-box">
+          <h3>{tl('Equity')}</h3>
+          <EquityWithDrawdown trades={props.trades} />
+        </section>
+        <div class="jx-two">
+          <section class="jx-box">
+            <h3>{tl('By hour of day')}</h3>
+            {bucketRows(hours(), (b) => `${b.key}:00`)}
+          </section>
+          <section class="jx-box">
+            <h3>{tl('By day of week')}</h3>
+            {bucketRows(
+              weekdays(),
+              (b) => tl(WEEKDAYS[Number(b.key)]!),
+            )}
+          </section>
+        </div>
+        <section class="jx-box">
+          <h3>{tl('By symbol')}</h3>
+          <div class="jx-scroll">
+            <table class="jx-table num">
+              <thead>
+                <tr>
+                  <th />
+                  <th>{tl('Trades')}</th>
+                  <th>{tl('Win')}</th>
+                  <th>P&L</th>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={symbols()}>
+                  {(g) => (
+                    <tr>
+                      <td class="name">{g.key}</td>
+                      <td>{g.trades}</td>
+                      <td>{g.winRate.toFixed(0)}%</td>
+                      <td class={tone(g.pnl)}>{money(g.pnl)}</td>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </Show>
+    </div>
+  );
+}
+
+/** The equity curve with the drawdown shaded between it and its running peak (feature 9). */
+function EquityWithDrawdown(props: { trades: Trade[] }) {
+  const curve = createMemo(() => equityDrawdown(props.trades));
+  const shape = createMemo(() => {
+    const c = curve();
+    if (c.length === 0) return null;
+    const ticks = niceTicks(Math.min(0, ...c.map((p) => p.total)), Math.max(0, ...c.map((p) => p.total), ...c.map((p) => p.total + p.drawdown)));
+    const [lo, hi] = [ticks[0]!, ticks[ticks.length - 1]!];
+    const y = (v: number) => (hi > lo ? 100 - ((v - lo) / (hi - lo)) * 100 : 50);
+    const points = c.map((p, i) => ({ x: c.length > 1 ? (i / (c.length - 1)) * 100 : 50, y: y(p.total), peakY: y(p.total + p.drawdown) }));
+    const line = smoothPath([{ x: 0, y: y(0) }, ...points]);
+    const area = `${line}L100,${y(0)}L0,${y(0)}Z`;
+    // The band between the equity line and its running high-water mark: the gap is the drawdown.
+    const peakLine = smoothPath([{ x: 0, y: y(0) }, ...points.map((p) => ({ x: p.x, y: p.peakY }))]);
+    const ddBand = `${peakLine}${points.slice().reverse().map((p) => `L${p.x},${p.y}`).join('')}Z`;
+    return { zero: y(0), ticks: ticks.map((v) => ({ v, y: y(v) })), points, line, area, ddBand, last: c[c.length - 1]!.total };
+  });
+  return (
+    <Show when={shape()} fallback={<p class="jh-none dim">{tl('Nothing closed yet.')}</p>}>
+      {(sh) => (
+        <div class="jx-eq">
+          <div class="jx-eq-y num">
+            <For each={sh().ticks}>{(t) => <span style={{ top: `${t.y}%` }}>{axisMoney(t.v)}</span>}</For>
+          </div>
+          <div class="jx-eq-plot" role="img" aria-label={tlf('Equity: {0}.', money(sh().last))}>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <For each={sh().ticks}>{(t) => <line x1="0" x2="100" y1={t.y} y2={t.y} class={t.v === 0 ? 'jx-zero' : 'jx-gridline'} vector-effect="non-scaling-stroke" />}</For>
+              <path d={sh().ddBand} class="jx-area down" />
+              <path d={sh().area} class="jx-area up" />
+              <path d={sh().line} class="jx-line up" />
+            </svg>
+            <i class={`jx-dot ${sh().last >= 0 ? 'up' : 'down'}`} style={{ left: '100%', top: `${sh().points[sh().points.length - 1]!.y}%` }} />
+          </div>
+          <div class="jx-eq-x num" />
+        </div>
+      )}
+    </Show>
+  );
 }
 
 const BREAKDOWNS: { id: BreakdownId; label: string; key: (t: Trade) => string }[] = [

@@ -1,8 +1,8 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Handoff — Clover Terminal (macOS)
 
-State at the last commit on `main`: feature 8 (chart screenshot)
-is the newest commit below. Features 6–7 are under it. Nothing is pushed.
+State at the last commit on `main`: feature 9 (journal analytics)
+is the newest commit below. Features 6–8 are under it. Nothing is pushed.
 The five native features are committed one per commit on top of the
 earlier brand/profile work, with a review fix on top. Feature 5 is now
 Working: the user hand-tested the recorder on a real keyboard
@@ -13,8 +13,13 @@ is the newest one below when present.
 
 ## Commits (newest first)
 
-- Feature 8 (this batch) — File → chart screenshot export;
-  see FEATURES.md row 8.
+- Feature 9 (this batch) — Journal analytics tab; see FEATURES.md row 9.
+  Four sample trades were checked by hand against the screen (win rate,
+  profit factor, expectancy, best day, hour/weekday/symbol rows), then
+  deleted; the journal reads empty after.
+- Feature 8 — File → chart screenshot export; see FEATURES.md row 8.
+  Copy and Save were both live-tested (2218×896 PNGs opened and checked
+  as displayed); test PNG deleted afterwards.
 - Feature 7 — App Nap guard + wake/network reconnect; see FEATURES.md row 7.
 - Feature 6 — launch at login; see FEATURES.md row 6.
   On/off read back live (checkbox, defaults mirror, sfltool

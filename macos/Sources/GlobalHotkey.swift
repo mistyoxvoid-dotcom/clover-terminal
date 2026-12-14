@@ -193,10 +193,7 @@ final class GlobalHotkey {
 
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
-    private var combination: Combination?
-
     var isRegistered: Bool { hotKeyRef != nil }
-    var currentCombination: Combination? { combination }
 
     func start() {
         installHandlerOnce()
@@ -210,8 +207,7 @@ final class GlobalHotkey {
             UnregisterEventHotKey(hotKeyRef)
             self.hotKeyRef = nil
         }
-        combination = Self.stored
-        guard let combo = combination else { return }
+        guard let combo = Self.stored else { return }
         let id = EventHotKeyID(signature: OSType(0x434C5652), id: 1) // 'CLVR'
         let status = RegisterEventHotKey(
             combo.keyCode, combo.carbonModifiers, id, GetApplicationEventTarget(), 0, &hotKeyRef)

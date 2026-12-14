@@ -549,6 +549,11 @@ pub async fn update(State(state): State<AppState>, headers: HeaderMap, Path(id):
     let row = row.ok_or_else(|| ApiError::not_found(format!("alert {id} not found")))?;
 
     if let Some(t) = b.get("triggered") {
+        // MODIFIED by Clover Terminal: a metric alert is weighed only by the server
+        // (metric_watch); a page reporting a price can never fire one.
+        if row.get::<_, Option<String>>(21).is_some() {
+            return Err(ApiError::bad_request("a funding or open interest alert is checked by the server, not by a page"));
+        }
         let value = t.get("value").and_then(Value::as_f64).filter(|v| v.is_finite()).ok_or_else(|| ApiError::bad_request("triggered.value must be the price that fired it"))?;
         // The price before the one that met it, when the page knows it.
         let approach = t.get("from").and_then(Value::as_f64).filter(|p| p.is_finite() && *p > 0.0);

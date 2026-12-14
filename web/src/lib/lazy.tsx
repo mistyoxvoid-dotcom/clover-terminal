@@ -19,6 +19,12 @@ function NotLoaded() {
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: the same bound as Solid's own lazy.
+// MODIFIED by Clover Terminal: an import that never answers (the server or
+// the network stalls) fails after LOAD_MS into the box below, instead of
+// leaving the panel blank for as long as the page stays open.
+const LOAD_MS = 15_000;
 export function lazy<T extends Component<any>>(load: () => Promise<{ default: T }>) {
-  return solidLazy(() => load().catch(() => ({ default: NotLoaded as unknown as T })));
+  return solidLazy(() =>
+    Promise.race([load(), new Promise<never>((_, reject) => setTimeout(() => reject(new Error('chunk load timed out')), LOAD_MS))]).catch(() => ({ default: NotLoaded as unknown as T })),
+  );
 }

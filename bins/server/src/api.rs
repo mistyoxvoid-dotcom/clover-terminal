@@ -256,7 +256,13 @@ pub fn router(state: AppState, data_dir: PathBuf, web_dir: Option<PathBuf>) -> R
     if let Some(web) = web_dir {
         // The build's own `.br` and `.gz` beside each file, sent as they are.
         let index = ServeFile::new(web.join("index.html")).precompressed_br().precompressed_gzip();
-        app = app.fallback_service(ServeDir::new(&web).precompressed_br().precompressed_gzip().fallback(index));
+        // MODIFIED by Clover Terminal: a missing chunk answers 404 here, not
+        // the index page: a stale page asking for a deleted chunk must fail
+        // its import at once, not hang or parse HTML as a module.
+        let assets = ServeDir::new(web.join("assets")).precompressed_br().precompressed_gzip();
+        app = app
+            .nest_service("/assets", assets)
+            .fallback_service(ServeDir::new(&web).precompressed_br().precompressed_gzip().fallback(index));
     }
     app.layer(middleware::from_fn(security_headers)).layer(TraceLayer::new_for_http())
 }

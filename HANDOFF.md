@@ -1,12 +1,13 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Handoff — Clover Terminal (macOS)
 
-State at the last commit on `main`: audit feature A (funding/OI heat
-mode) is the newest commit below, on top of Step 0 (`fc706ce`, live
-audit numbers and `/api/community` local-only confirmed). Batch 3
-features B (script/drawing library) and C (correlation matrix) are
-not built yet; see `docs/AUDIT-DATA.md` for their design. Feature 9
-(journal analytics) is under them. Nothing is pushed.
+State at the last commit on `main`: audit feature B (script and
+drawing library) is the newest commit below, on top of feature A
+(funding/OI heat mode) and Step 0 (`fc706ce`, live audit numbers and
+`/api/community` local-only confirmed). Batch 3 feature C
+(correlation matrix) is not built yet; see `docs/AUDIT-DATA.md` for
+its design. Feature 9 (journal analytics) is under them. Nothing is
+pushed.
 The five native features are committed one per commit on top of the
 earlier brand/profile work, with a review fix on top. Feature 5 is now
 Working: the user hand-tested the recorder on a real keyboard
@@ -17,7 +18,12 @@ is the newest one below when present.
 
 ## Commits (newest first)
 
-- Audit feature A (this batch) — Funding / OI heat mode; see
+- Audit feature B (this batch) — Script and drawing library; see
+  FEATURES.md row B. Live-tested: export, tag, delete and re-import
+  round-trips for a Frost Script and a drawing; damaged, deny-named
+  and key-like files rejected with toasts; benign extra fields
+  ignored; test items deleted afterwards.
+- Audit feature A — Funding / OI heat mode; see
   FEATURES.md row A. Live-tested on the ETHUSDT 1h chart: legend and
   hover readouts checked against the raw `/api/funding` and
   `/api/open-interest` numbers (see the row for the figures); Book

@@ -60,6 +60,7 @@ const Help = lazy(() => import('../components/Help').then((m) => ({ default: m.H
 const CommandPalette = lazy(() => import('../components/CommandPalette').then((m) => ({ default: m.CommandPalette })));
 const IndicatorPicker = lazy(() => import('../components/IndicatorPicker').then((m) => ({ default: m.IndicatorPicker })));
 const FormulaEditor = lazy(() => import('../components/FormulaEditor').then((m) => ({ default: m.FormulaEditor })));
+const Library = lazy(() => import('../components/Library').then((m) => ({ default: m.Library })));
 const Messenger = lazy(() => import('../components/Messenger').then((m) => ({ default: m.Messenger })));
 const Settings = lazy(() => import('../components/Settings').then((m) => ({ default: m.Settings })));
 const LayoutPicker = lazy(() => import('../components/LayoutPicker').then((m) => ({ default: m.LayoutPicker })));
@@ -125,6 +126,7 @@ function commands(): Command[] {
   list.push(
     { group: 'App', label: 'Settings and colours…', run: () => setOverlay({ kind: 'settings' }) },
     { group: 'App', label: 'Frost Script — write an indicator of your own', run: () => setEditing({ panelId: targetChart()?.id }) },
+    { group: 'App', label: 'Library — scripts and drawings', run: () => setOverlay({ kind: 'library' }) },
     { group: 'App', label: 'Keyboard shortcuts', hint: '?', run: () => setOverlay({ kind: 'help' }) },
     {
       group: 'App',
@@ -526,6 +528,8 @@ function Overlays() {
             return <CommandPalette commands={commands()} onClose={closeOverlay} />;
           case 'settings':
             return <Settings onClose={closeOverlay} />;
+          case 'library':
+            return <Library onClose={closeOverlay} />;
           case 'help':
             return <Help onClose={closeOverlay} />;
           case 'note':

@@ -68,3 +68,7 @@ choice (Funding or Open interest) reads the bundled server's existing
 recorded series the OI study and Frost's served series already use —
 and folds them to the chart's bars in the page. It refetches each
 minute so the newest bar stays current. Nothing else is contacted.
+
+## Script and drawing library (audit feature B)
+
+No new outbound connection and no new endpoint. Export writes a local file (name, source/about/tags for a script; market, timeframe, kind, points, style and label for a drawing) built from an explicit field list and deny-list checked before it is written. Import reads a local file only: a script goes to the editor unsaved, a drawing is added new through the existing `POST /api/drawings`. Lists read the existing `GET /api/scripts` and `GET /api/drawings` on 127.0.0.1. Tags stay in the browser's localStorage (`clover:libraryTags`) and in exported files; nothing is sent anywhere new.

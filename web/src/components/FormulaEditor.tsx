@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: rebranded; added the script library's Open/Export/Delete entries (see Library.tsx, audit feature B); behaviour otherwise unchanged. */
 /**
  * The Frost Script editor: the reader's formulas and the examples down one side,
  * the text on the other, checked as it is typed — a mistake is shown by its

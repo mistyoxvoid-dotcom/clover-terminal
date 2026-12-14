@@ -1,4 +1,4 @@
-/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
+/* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. Added the 'library' overlay (audit feature B). */
 /** Page-wide UI state that is not part of the saved workspace. */
 import { createSignal } from 'solid-js';
 import type { DrawingPoint, MagnetMode } from '../engine/protocol';
@@ -12,6 +12,7 @@ export type Overlay =
   | { kind: 'tpoSettings'; panelId: string }
   | { kind: 'palette' }
   | { kind: 'settings' }
+  | { kind: 'library' }
   | { kind: 'help' }
   | { kind: 'note'; initial?: string; save(label: string): void };
 

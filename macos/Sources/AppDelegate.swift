@@ -604,6 +604,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             decisionHandler(.allow)
             return
         }
+        // MODIFIED by Clover Terminal: a blob download (Export JSON) is not a
+        // navigation. Let it become a download so the save panel can ask
+        // where the file goes; the old cancel here wrote nothing at all.
+        if navigationAction.shouldPerformDownload {
+            decisionHandler(.download)
+            return
+        }
         if isLocal(url) {
             decisionHandler(.allow)
             return

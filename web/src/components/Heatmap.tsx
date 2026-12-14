@@ -7,6 +7,8 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { pointerDrag } from '../lib/drag';
 import { send } from '../engine/client';
+/* MODIFIED by Clover Terminal: the funding/OI heat mode (Feature 1). */
+import { foldHeat, fetchHeatSteps, fundingText, heatCoin, oiChangeText, summarize, type HeatSeries, type HeatSourceKind } from '../engine/funding-heat';
 import type { HeatHover, HeatIn, HeatLevels, HeatOut } from '../engine/heat-worker';
 import { decimalsOf, formatPrice } from '../lib/format';
 import { colormap, COLORMAPS, css, HEAT_DEFAULTS, heatStep, isLight, ramp as rampOf, readHeat, sample, SAMPLE_MS, short, sideStops, words, writeHeat, type HeatSettings } from '../lib/heatmap';
@@ -21,13 +23,16 @@ import { recorderSettings } from '../lib/fp-settings';
 import { doc, marketOf, patchPanel, timeframeOf } from '../workspace/store';
 import type { ChartPanelState } from '../workspace/model';
 import { tfMs } from '../lib/timeframes';
-import { formatClock } from '../lib/timezone';
+import { formatClock, formatDateTime } from '../lib/timezone';
 import { Segmented, Switch, Tabs } from './controls';
 import { tl, tlf } from '../lib/i18n';
 
 let worker: Worker | null = null;
 const hovers = new Map<string, (cell: HeatHover | null) => void>();
 const levelsOf = new Map<string, (levels: HeatLevels) => void>();
+/* MODIFIED by Clover Terminal: the funding/OI mode's reports (Feature 1). */
+const heatInfos = new Map<string, (m: { kind: HeatSourceKind | null; first: number; last: number; maxAbs: number; at: number; value: number }) => void>();
+const heatPoints = new Map<string, (p: { time: number; value: number; change: number }) => void>();
 
 function heat(): Worker {
   if (worker) return worker;
@@ -36,6 +41,9 @@ function heat(): Worker {
     const m = e.data;
     if (m.t === 'hover') hovers.get(m.id)?.(m.cell);
     else if (m.t === 'levels') levelsOf.get(m.id)?.(m.levels);
+    /* MODIFIED by Clover Terminal (Feature 1): the funding/OI mode's reports. */
+    else if (m.t === 'heatinfo') heatInfos.get(m.id)?.(m);
+    else if (m.t === 'heatpoint') heatPoints.get(m.id)?.(m);
   };
   return worker;
 }
@@ -216,6 +224,12 @@ export function Heatmap(own: HeatmapProps) {
     });
     observer.observe(props.box);
     levelsOf.set(id, setLevels);
+    /* MODIFIED by Clover Terminal (Feature 1): the funding/OI mode's reports. */
+    heatInfos.set(id, (m) => {
+      setHeatInfo(m.kind ? { first: m.first, last: m.last, maxAbs: m.maxAbs } : null);
+      setHeatHover(Number.isFinite(m.at) && Number.isFinite(m.value) ? { time: m.at, value: m.value, change: m.value } : null);
+    });
+    heatPoints.set(id, (p) => setHeatHover(Number.isFinite(p.time) ? p : null));
 
     // The magnifier: asked of the worker once a frame at most, as the pointer moves.
     let at: { x: number; y: number; finger?: boolean } | null = null;
@@ -262,6 +276,8 @@ export function Heatmap(own: HeatmapProps) {
       props.box.removeEventListener('pointerleave', leave);
       hovers.delete(id);
       levelsOf.delete(id);
+      heatInfos.delete(id);
+      heatPoints.delete(id);
     });
   });
 
@@ -310,6 +326,64 @@ export function Heatmap(own: HeatmapProps) {
     send({ t: 'heat', id, port: null, bg: props.background });
     post({ t: 'drop', id });
     canvas.remove();
+  });
+
+  /** MODIFIED by Clover Terminal: the funding/OI mode's raw steps (Feature 1), folded to the chart's bars in the heat worker. */
+  const [heatSteps, setHeatSteps] = createSignal<{ kind: HeatSourceKind; steps: unknown } | null>(null);
+  /** The folded series' reach and scale, for the legend and the missing-data line. */
+  const [heatInfo, setHeatInfo] = createSignal<{ first: number; last: number; maxAbs: number } | null>(null);
+  /* MODIFIED by Clover Terminal (Feature 1): the bar under the pointer, for the hover readout. */
+  const [heatHover, setHeatHover] = createSignal<{ time: number; value: number; change: number } | null>(null);
+  let heatLoad = 0;
+  let heatAbort: AbortController | null = null;
+  /** The fetch's key: source, coin and step. Changing market or timeframe changes it; the newest bar comes with the minute refresh. */
+  let heatKey = '';
+  /**
+   * MODIFIED by Clover Terminal (Feature 1): fetch the steps once a market,
+   * timeframe or source changes (and again each minute, so the newest bar
+   * stays honest), and hand them to the worker to fold to the chart's bars.
+   * No new network call: the endpoints are the ones the OI study and Frost
+   * already use.
+   */
+  createEffect(() => {
+    const src = settings().source;
+    const market = props.market;
+    const barMs = props.barMs;
+    if (src === 'book') {
+      heatKey = '';
+      setHeatSteps(null);
+      setHeatInfo(null);
+      post({ t: 'bands', id, kind: null, steps: null, colors: [] });
+      return;
+    }
+    const kind = src as HeatSourceKind;
+    const keyOf = `${kind}|${heatCoin(market)}|${barMs}`;
+    if (keyOf === heatKey) return;
+    heatKey = keyOf;
+    const load = ++heatLoad;
+    heatAbort?.abort();
+    const ctl = new AbortController();
+    heatAbort = ctl;
+    const ask = (since: number) =>
+      fetchHeatSteps(kind, market, barMs, since, ctl.signal).then((got) => {
+        if (load !== heatLoad || ctl.signal.aborted || !got) return;
+        setHeatSteps({ kind, steps: got.steps });
+        post({ t: 'bands', id, kind, steps: got.steps, colors: colors().map(css) });
+      });
+    void ask(Date.now() - 20 * 365 * 24 * 3_600_000);
+    const refresh = setInterval(() => void ask(Date.now() - 20 * 365 * 24 * 3_600_000), 60_000);
+    onCleanup(() => clearInterval(refresh));
+  });
+  // The bands' colours follow the colormap, as the book's do.
+  createEffect(() => {
+    const src = settings().source;
+    const hs = heatSteps();
+    if (src === 'book' || !hs) return;
+    post({ t: 'bands', id, kind: hs.kind, steps: hs.steps, colors: colors().map(css) });
+  });
+  onCleanup(() => {
+    heatAbort?.abort();
+    heatLoad++;
   });
 
   const unit = (v: number) => {
@@ -376,6 +450,18 @@ export function Heatmap(own: HeatmapProps) {
       <Show when={settings().toolbar}>
         <div class="heatbar" onPointerDown={(e) => e.stopPropagation()}>
           <b>{tl('Heatmap')}</b>
+          {/* MODIFIED by Clover Terminal (Feature 1): the legend for the funding/OI mode, with the real values. */}
+          <Show when={settings().source !== 'book'}>
+            <span class="heat-legend" data-tip="The colour a bar stands for, with the largest value on this chart">
+              <span>{settings().source === 'funding' ? tl('Funding') : tl('Open interest')}</span>
+              <span class="heat-ramp wide" style={{ background: ramp() }} />
+              <span class="heat-legend-vals">
+                <span>{settings().source === 'funding' ? fundingText(-(heatInfo()?.maxAbs ?? 0)) : oiChangeText(-(heatInfo()?.maxAbs ?? 0))}</span>
+                <span>0</span>
+                <span>{settings().source === 'funding' ? fundingText(heatInfo()?.maxAbs ?? 0) : oiChangeText(heatInfo()?.maxAbs ?? 0)}</span>
+              </span>
+            </span>
+          </Show>
           <Slider />
           <button class="iconbtn" aria-label={tl('Reset intensity range')} data-tip="Reset intensity range" onClick={resetRange}>
             <Icon name="reset" size={12} />
@@ -408,6 +494,25 @@ export function Heatmap(own: HeatmapProps) {
               />
             </div>
             <Show when={tab() === 'general'}>
+              {/* MODIFIED by Clover Terminal (Feature 1): what the heat colours. */}
+              <Choice label="Source" value={settings().source} options={[['book', 'Book'], ['funding', 'Funding'], ['oi', 'Open interest']] as const} set={(source) => change({ source })} tip="Book: resting size in the order book. Funding: the funding rate a bar, percent per eight hours. Open interest: the change of total open interest a bar, percent" />
+              <Show when={settings().source !== 'book'}>
+                <p class="heat-note heat-missing">
+                  <Show when={heatInfo() && Number.isFinite(heatInfo()!.first)} fallback={<span>{settings().source === 'funding' ? tl('No funding data for this coin') : tl('No open interest data for this coin')}</span>}>
+                    {settings().source === 'funding'
+                      ? tlf('Funding data {0} to {1} · about 30 days kept', formatDateTime(heatInfo()!.first), formatDateTime(heatInfo()!.last))
+                      : tlf('Open interest data {0} to {1}', formatDateTime(heatInfo()!.first), formatDateTime(heatInfo()!.last))}
+                  </Show>
+                </p>
+              </Show>
+              <Show when={settings().source !== 'book' && heatHover()}>
+                {(hh) => (
+                  <p class="heat-note">
+                    <b>{formatClock(hh().time)}</b>{' '}
+                    {settings().source === 'funding' ? fundingText(hh().value) : oiChangeText(hh().change)}
+                  </p>
+                )}
+              </Show>
               <Choice label="Resolution" value={settings().resolution} options={[['hd', 'HD'], ['sd', 'SD']] as const} set={(resolution) => change({ resolution })} tip="HD: a cell a row of the book, for lower timeframes. SD: four rows a cell, for higher ones" />
               <div class="heat-row heat-maps">
                 <span class="dim">{tl('Colormap')}</span>

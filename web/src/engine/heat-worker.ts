@@ -12,6 +12,8 @@
  * in step with it.
  */
 import heatUrl from '../wasm/heatmap/heatmap.wasm?url';
+/* MODIFIED by Clover Terminal: the funding/OI bands (Feature 1) fold raw steps to the chart's bars from the engine's view array — no watchBars, no Rust change. */
+import { foldHeat, shadeOf, type HeatSeries, type HeatSourceKind } from './funding-heat';
 import { COLUMNS, ROWS, SAMPLE_MS, short, type HeatSettings } from '../lib/heatmap';
 import { deflate, HOUR_COLUMNS, inflate, loadHours, prune, saveHour } from './heat-store';
 import { loadWasm } from '../lib/wasm-load';
@@ -28,7 +30,9 @@ export type HeatIn =
   | { t: 'drop'; id: string }
   | { t: 'col'; market: string; time: number; step: number; mid: number; base: number; sizes: Float32Array; bid: number; reach?: [number, number] }
   | { t: 'hover'; id: string; x: number; y: number; grid: number }
-  | { t: 'keep'; on: boolean; days: number };
+  | { t: 'keep'; on: boolean; days: number }
+  /* MODIFIED by Clover Terminal: the funding/OI mode's raw steps for a chart of `barMs` bars, folded here to the bars in the engine's view. `colors` is the colormap's CSS colours, so a band takes the same shade the lens and legend show. */
+  | { t: 'bands'; id: string; kind: HeatSourceKind | null; steps: unknown; colors: string[] }
 
 export interface HeatHover {
   /** The columns shown, oldest first, and how long each covers. */
@@ -54,7 +58,7 @@ export interface HeatLevels {
   most: number;
 }
 
-export type HeatOut = { t: 'hover'; id: string; cell: HeatHover | null } | { t: 'levels'; id: string; levels: HeatLevels };
+export type HeatOut = { t: 'hover'; id: string; cell: HeatHover | null } | { t: 'levels'; id: string; levels: HeatLevels } | { t: 'heatinfo'; id: string; kind: HeatSourceKind | null; first: number; last: number; maxAbs: number; at: number; value: number } | { t: 'heatpoint'; id: string; time: number; value: number; change: number };
 
 interface Heat {
   memory: WebAssembly.Memory;
@@ -215,6 +219,16 @@ class Chart {
   private dpr = 1;
   private view: number[] | null = null;
   private frame = 0;
+  /* MODIFIED by Clover Terminal: the funding/OI mode's data (Feature 1). */
+  private bandKind_: HeatSourceKind | null = null;
+  /** Whether the funding/OI mode is on (Feature 1). */
+  get banded(): boolean {
+    return this.bandKind_ !== null;
+  }
+  private bandSteps: unknown = null;
+  private bandSeries: HeatSeries | null = null;
+  private bandColors: string[] = [];
+  private bandKey = '';
 
   constructor(
     private readonly name: string,
@@ -254,6 +268,113 @@ class Chart {
     this.css = m.colors;
     this.sides = m.sides;
     this.draw();
+  }
+
+  /** The funding/OI mode's raw steps (Feature 1): stored, folded at the next paint, and drawn there. */
+  bands(m: Extract<HeatIn, { t: 'bands' }>): void {
+    this.bandKind_ = m.kind;
+    this.bandSteps = m.steps;
+    this.bandSeries = null;
+    this.bandKey = '';
+    this.bandColors = m.colors;
+    this.draw();
+  }
+
+  /**
+   * The bars to fold to, from the engine's view array: every bar from the
+   * oldest the server can serve to the newest held, at the chart's step —
+   * the same grid the view maps to pixels. The forming bar is its open, so
+   * the newest band ends at the next open, past the newest closed bar.
+   * MODIFIED by Clover Terminal (Feature 1).
+   */
+  private barTimes(): number[] {
+    const v = this.view;
+    const barMs = this.barMs;
+    if (!v || !(barMs > 0)) return [];
+    const [from, room, t0, tn] = [v[0]!, v[1]!, v[2]!, v[3]!];
+    if (![from, room, t0, tn].every(Number.isFinite)) return [];
+    const newest = Math.round(from) + (tn - t0) / barMs;
+    const first = Math.max(0, Math.floor(from));
+    const last = Math.ceil(newest);
+    const n = last - first + 1;
+    if (n <= 0 || n > 200_000) return [];
+    const times = new Array<number>(n);
+    for (let i = 0; i < n; i++) times[i] = t0 + (first + i - Math.round(from)) * barMs;
+    return times;
+  }
+
+  /* MODIFIED by Clover Terminal (Feature 1): the last reach reported to the page. */
+  private bandInfoKey = '';
+  /**
+   * The funding/OI mode (Feature 1): fold the raw steps to the view's bars, once per view and data change.
+   * Each fresh fold is reported to the page: its reach and scale for the legend,
+   * and the bar under the pointer's own value for the hover readout.
+   */
+  private foldBands(): HeatSeries | null {
+    if (!this.bandKind_ || !this.bandSteps) return null;
+    const times = this.barTimes();
+    if (times.length === 0) return null;
+    const key = `${this.bandKind_}|${times[0]}|${times[times.length - 1]}|${times.length}`;
+    if (this.bandSeries && key === this.bandKey) return this.bandSeries;
+    const steps = this.bandSteps as { time: number[]; open: number[]; high: number[]; low: number[]; close: number[]; mean?: number[] };
+    const points = foldHeat(this.bandKind_, steps, times);
+    let first = Number.NaN;
+    let last = Number.NaN;
+    let maxAbs = 0;
+    for (const p of points) {
+      const val = this.bandKind_ === 'oi' ? p.change : p.value;
+      if (!Number.isFinite(val)) continue;
+      if (!Number.isFinite(first)) first = p.time;
+      last = p.time;
+      maxAbs = Math.max(maxAbs, Math.abs(val));
+    }
+    this.bandSeries = { points, first, last, maxAbs };
+    this.bandKey = key;
+    const infoKey = `${this.bandKind_}|${first}|${last}|${maxAbs}`;
+    if (infoKey !== this.bandInfoKey) {
+      this.bandInfoKey = infoKey;
+      const at = this.hoverAt ?? Number.NaN;
+      const point = Number.isFinite(at) ? points.find((p) => p.time === at) : undefined;
+      say({
+        t: 'heatinfo',
+        id: this.name,
+        kind: this.bandKind_,
+        first,
+        last,
+        maxAbs,
+        at,
+        value: point ? (this.bandKind_ === 'oi' ? point.change : point.value) : Number.NaN,
+      });
+    }
+    return this.bandSeries;
+  }
+
+  /** The bar under the pointer (Feature 1): its open, so its band's value can be told to the page. */
+  private hoverAt: number | null = null;
+
+  /**
+   * The funding/OI mode (Feature 1): the bar under `px`, by the same view
+   * mapping `paintBands` uses, and its value. Null where no bar stands there.
+   */
+  heatPoint(px: number): { time: number; value: number; change: number } | null {
+    const series = this.bandSeries ?? this.foldBands();
+    if (!series || !this.bandKind_) return null;
+    const v = this.view;
+    if (!v) return null;
+    const barMs = this.barMs;
+    const [from, room, t0, tn, , , , w] = [v[0]!, v[1]!, v[2]!, v[3]!, v[4]!, v[5]!, v[6]!, v[7]!];
+    if (!(barMs > 0) || ![from, room, t0, tn, w].every(Number.isFinite)) return null;
+    const newest = Math.round(from) + (tn - t0) / barMs;
+    const span = newest + room + 0.5 - from;
+    if (!(span > 0)) return null;
+    const pxPerBar = w / span;
+    const logical = from + px / pxPerBar;
+    const idx = Math.floor(logical + 0.5);
+    const time = t0 + (idx - Math.round(from)) * barMs;
+    this.hoverAt = time;
+    const point = series.points.find((p) => p.time === time);
+    if (!point) return null;
+    return { time: point.time, value: point.value, change: point.change };
   }
 
   rebuild(): void {
@@ -302,7 +423,10 @@ class Chart {
     ctx.beginPath();
     ctx.rect(0, 0, right!, foot!);
     ctx.clip();
-    if (s.show !== 'profile') {
+    // MODIFIED by Clover Terminal: in the funding/OI mode the bars' bands stand where the book picture stood; the book now is not drawn.
+    const banded = this.bandKind_ !== null;
+    if (banded) this.paintBands(right!, foot!);
+    if (!banded && s.show !== 'profile') {
       ctx.imageSmoothingEnabled = false;
       ctx.globalAlpha = s.opacity;
       const n = x!.chart_heat_ops(id);
@@ -322,9 +446,52 @@ class Chart {
       ctx.globalAlpha = 1;
       if (s.cellValues) this.values(s.compact);
     }
-    if (s.show !== 'heat') this.book();
+    if (!banded && s.show !== 'heat') this.book();
     this.reach();
     ctx.restore();
+  }
+
+  /**
+   * The funding/OI mode (Feature 1): one vertical band a bar, from the price
+   * pane's top to its foot, in the bar's shade. The time-to-pixel mapping is
+   * Rust's View, worked out here from the engine's numbers as `reach` does,
+   * so a band lands on its bar. A bar with no data draws nothing.
+   * MODIFIED by Clover Terminal.
+   */
+  private paintBands(right: number, foot: number): void {
+    const v = this.view;
+    const series = this.foldBands();
+    const colors = this.bandColors;
+    if (!v || !series || series.points.length === 0 || colors.length === 0 || !this.bandKind_) return;
+    const settings = this.settings;
+    const [from, room, t0, tn, , , , w] = [v[0]!, v[1]!, v[2]!, v[3]!, v[4]!, v[5]!, v[6]!, v[7]!];
+    const barMs = this.barMs;
+    if (!(barMs > 0) || ![from, room, t0, tn, w].every(Number.isFinite)) return;
+    const newest = Math.round(from) + (tn - t0) / barMs;
+    const span = newest + room + 0.5 - from;
+    if (!(span > 0)) return;
+    const px = w / span;
+    const xOf = (t: number) => (newest + (t - tn) / barMs - 0.5 - from) * px;
+    const { ctx } = this;
+    const kind = this.bandKind_;
+    const gamma = settings?.gamma ?? 1;
+    const opacity = settings?.opacity ?? 1;
+    ctx.globalAlpha = opacity;
+    for (const p of series.points) {
+      const value = kind === 'oi' ? p.change : p.value;
+      const shade = shadeOf(value, series.maxAbs, gamma);
+      if (shade < 0) continue;
+      const color = colors[shade];
+      if (!color) continue;
+      const x0 = xOf(p.time);
+      const x1 = xOf(p.time + barMs);
+      const lo = Math.max(0, x0);
+      const hi = Math.min(right, x1);
+      if (hi <= lo) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(lo, 0, hi - lo, foot);
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** The book now against the right edge: each cell a bar as long as its size in the heatmap's colours, and the depth summed out from the price, asks upward and bids downward, in the bull and bear colours. */
@@ -461,7 +628,9 @@ function handle(m: HeatIn): void {
     charts.get(m.id)?.close();
     charts.delete(m.id);
     for (const market of new Set([...tapes.keys()].map((k) => k.slice(0, k.lastIndexOf('|'))))) letGo(market);
-  } else if (m.t === 'set') charts.get(m.id)?.set(m);
+  }   else if (m.t === 'set') charts.get(m.id)?.set(m);
+  /* MODIFIED by Clover Terminal: the funding/OI mode's bands. */
+  else if (m.t === 'bands') charts.get(m.id)?.bands(m);
   else if (m.t === 'col') {
     const fine = tapeOf(m.market, SAMPLE_MS);
     const before = x!.tape_newest(fine);
@@ -475,7 +644,14 @@ function handle(m: HeatIn): void {
   } else if (m.t === 'keep') {
     keeping = { on: m.on, days: m.days };
     tidy();
-  } else if (m.t === 'hover') say({ t: 'hover', id: m.id, cell: charts.get(m.id)?.hover(m.x, m.y, m.grid) ?? null });
+  } else if (m.t === 'hover') {
+    const chart = charts.get(m.id);
+    // MODIFIED by Clover Terminal (Feature 1): in the funding/OI mode the hover answers with the bar's value, not the book's cells.
+    const p = chart?.heatPoint(m.x);
+    if (chart?.banded) {
+      say({ t: 'heatpoint', id: m.id, time: p?.time ?? Number.NaN, value: p?.value ?? Number.NaN, change: p?.change ?? Number.NaN });
+    } else say({ t: 'hover', id: m.id, cell: chart?.hover(m.x, m.y, m.grid) ?? null });
+  }
 }
 
 // Messages wait for the module, in the order they came.

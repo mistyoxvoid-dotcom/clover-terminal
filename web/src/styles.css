@@ -2274,6 +2274,10 @@ textarea.jr-in { resize: vertical; line-height: 1.5; }
 .heat-colour input[type='color']::-webkit-color-swatch { border: 0; border-radius: 2px; }
 .heat-colour input[type='color']::-moz-color-swatch { border: 0; border-radius: 2px; }
 .heat-note { margin: 0; font-size: .625rem; line-height: 1.45; }
+/* MODIFIED by Clover Terminal (Feature 1): the funding/OI mode's legend and missing-data line. */
+.heat-legend { display: flex; align-items: center; gap: 6px; }
+.heat-legend-vals { display: flex; gap: 6px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.heat-missing { color: var(--muted); }
 .heat-group { justify-content: space-between; margin-top: 4px; }
 .heat-venues { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
 .heat-venue { display: flex; align-items: center; gap: 5px; padding: 2px 0; cursor: pointer; }

@@ -1,3 +1,4 @@
+/* MODIFIED by Clover Terminal: added the funding/OI mode setting; book heat logic unchanged. */
 /**
  * The order book heatmap: what rested in the book at each price, sampled every
  * few seconds while the chart shows it, drawn under the candles. Only real size
@@ -119,6 +120,8 @@ export interface HeatSettings {
   bidColor: string;
   /** Other exchanges' books of the same coin summed in, as venues (`bybit-perp,okx-spot`): empty is the chart's own alone. */
   exchanges: string;
+  /** MODIFIED by Clover Terminal: what the heat colours. `book` is the order book; `funding` and `oi` are the server-recorded series (see engine/funding-heat.ts). */
+  source: 'book' | 'funding' | 'oi';
 }
 
 export const HEAT_DEFAULTS: HeatSettings = {
@@ -142,6 +145,7 @@ export const HEAT_DEFAULTS: HeatSettings = {
   askColor: '',
   bidColor: '',
   exchanges: '',
+  source: 'book',
 };
 
 /** A colour as stored: hex or rgb(a), nothing that would break the `key=value;` list. */
@@ -164,6 +168,8 @@ export function readHeat(raw: string | undefined): HeatSettings {
     else if (k === 'resolution') s.resolution = one(v, ['hd', 'sd'] as const) ?? s.resolution;
     else if (k === 'sensitivity') s.sensitivity = one(v, ['high', 'med', 'low'] as const) ?? s.sensitivity;
     else if (k === 'show') s.show = one(v, ['heat', 'profile', 'both'] as const) ?? s.show;
+    // MODIFIED by Clover Terminal: the funding/OI heat source.
+    else if (k === 'source') s.source = one(v, ['book', 'funding', 'oi'] as const) ?? s.source;
     else if (k === 'sides') s.sides = one(v, ['together', 'apart', 'bids', 'asks'] as const) ?? s.sides;
     else if (k === 'extend') s.extend = one(v, ['off', 'viewport', 'bars'] as const) ?? s.extend;
     else if (k === 'extendBars') s.extendBars = Math.round(num(v, 1, 500) ?? s.extendBars);

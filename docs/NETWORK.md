@@ -59,3 +59,12 @@ served by the bundled server on 127.0.0.1 from the local Postgres database
 The handlers make no outbound call. They do not contact any Tradoor-hosted
 service or any outside server. Public scripts listed there are only those
 this install's own database marks public.
+
+## Funding / OI heat mode (audit feature A)
+
+No new outbound connection and no new endpoint. The heatmap's Source
+choice (Funding or Open interest) reads the bundled server's existing
+`GET /api/funding` and `GET /api/open-interest` on 127.0.0.1 — the same
+recorded series the OI study and Frost's served series already use —
+and folds them to the chart's bars in the page. It refetches each
+minute so the newest bar stays current. Nothing else is contacted.

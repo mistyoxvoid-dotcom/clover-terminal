@@ -1,8 +1,12 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Handoff — Clover Terminal (macOS)
 
-State at the last commit on `main`: feature 9 (journal analytics)
-is the newest commit below. Features 6–8 are under it. Nothing is pushed.
+State at the last commit on `main`: audit feature A (funding/OI heat
+mode) is the newest commit below, on top of Step 0 (`fc706ce`, live
+audit numbers and `/api/community` local-only confirmed). Batch 3
+features B (script/drawing library) and C (correlation matrix) are
+not built yet; see `docs/AUDIT-DATA.md` for their design. Feature 9
+(journal analytics) is under them. Nothing is pushed.
 The five native features are committed one per commit on top of the
 earlier brand/profile work, with a review fix on top. Feature 5 is now
 Working: the user hand-tested the recorder on a real keyboard
@@ -13,6 +17,16 @@ is the newest one below when present.
 
 ## Commits (newest first)
 
+- Audit feature A (this batch) — Funding / OI heat mode; see
+  FEATURES.md row A. Live-tested on the ETHUSDT 1h chart: legend and
+  hover readouts checked against the raw `/api/funding` and
+  `/api/open-interest` numbers (see the row for the figures); Book
+  mode verified back after switching. The test workspace settings
+  were written to the server workspace copy and restored after.
+- `fc706ce` Step 0 — live numbers in `docs/AUDIT-DATA.md` (0 tracked
+  markets; funding 30 days; OI hourly files to 2025-12; `/api/history`
+  empty) and `/api/community` confirmed local-only in
+  `docs/NETWORK.md`.
 - Feature 9 (this batch) — Journal analytics tab; see FEATURES.md row 9.
   Four sample trades were checked by hand against the screen (win rate,
   profit factor, expectancy, best day, hour/weekday/symbol rows), then

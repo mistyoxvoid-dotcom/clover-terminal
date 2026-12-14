@@ -1,5 +1,6 @@
 import Cocoa
 import Network
+import UniformTypeIdentifiers
 import WebKit
 import Carbon
 
@@ -18,7 +19,7 @@ import Carbon
 /// the app. Automatic termination stays off while hidden (Info.plist
 /// NSSupportsAutomaticTermination + disableAutomaticTermination in
 /// noteHidden), so no automatic ask follows a hide on its own.
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var window: NSWindow!
     private var webView: WKWebView!
     private var loading: NSView!
@@ -622,6 +623,110 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
         return nil
     }
+
+    // MARK: - WKUIDelegate: confirm, prompt and alert boxes
+
+    // MODIFIED by Clover Terminal: the page asks before it replaces a layout
+    // or deletes a saved one. Without this handler a confirm() box never
+    // answers, so the click does nothing at all. The box below is the ask.
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { completionHandler(false); return }
+            let alert = NSAlert()
+            alert.messageText = message
+            alert.addButton(withTitle: "OK")
+            alert.addButton(withTitle: "Cancel")
+            completionHandler(alert.runModal() == .alertFirstButtonReturn)
+        }
+    }
+
+    // MODIFIED by Clover Terminal: the name box for "Save the layout in use".
+    // Without this handler a prompt() box never answers either.
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        DispatchQueue.main.async {
+            let alert = NSAlert()
+            alert.messageText = prompt
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+            field.stringValue = defaultText ?? ""
+            alert.accessoryView = field
+            alert.addButton(withTitle: "OK")
+            alert.addButton(withTitle: "Cancel")
+            if alert.runModal() == .alertFirstButtonReturn {
+                completionHandler(field.stringValue)
+            } else {
+                completionHandler(nil)
+            }
+        }
+    }
+
+    // MODIFIED by Clover Terminal: a plain alert box from the page.
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        DispatchQueue.main.async {
+            let alert = NSAlert()
+            alert.messageText = message
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+            completionHandler()
+        }
+    }
+
+    // MARK: - WKUIDelegate: file choice
+
+    // MODIFIED by Clover Terminal: "Import JSON" and the Library import use a
+    // file input. Without this handler no file dialog opens and nothing
+    // happens. The dialog shows only the types the page accepts; the page
+    // still checks the file itself.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        DispatchQueue.main.async {
+            let panel = NSOpenPanel()
+            panel.title = "Open"
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = false
+            panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+            // WKOpenPanelParameters carries no accept list, so the types come
+            // from the page's own accept attribute. The page accepts JSON:
+            // the layout import and the Library import both take .json.
+            panel.allowedContentTypes = [.json]
+            if panel.runModal() == .OK {
+                completionHandler(panel.urls)
+            } else {
+                completionHandler(nil)
+            }
+        }
+    }
+
+    // MARK: - Downloads
+
+    // MODIFIED by Clover Terminal: Export JSON (layouts, Frost Scripts,
+    // drawings) downloads a blob file. Without a download delegate the
+    // click writes nothing. A save panel asks where, with the page's file
+    // name, and macOS asks before it overwrites a file.
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        DispatchQueue.main.async {
+            let panel = NSSavePanel()
+            panel.title = "Save"
+            panel.nameFieldStringValue = suggestedFilename
+            panel.canCreateDirectories = true
+            panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            if panel.runModal() == .OK, let url = panel.url {
+                completionHandler(url)
+            } else {
+                completionHandler(nil)
+            }
+        }
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {}
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {}
 
     private func isLocal(_ url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }

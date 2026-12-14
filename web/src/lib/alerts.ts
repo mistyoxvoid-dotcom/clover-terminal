@@ -21,6 +21,8 @@ import { watchDay } from './day-feed';
 import { formatPrice, priceDecimals } from './format';
 import { readJson, readPref, writePref } from './prefs';
 import { toast } from './toasts';
+import { soundPrefs } from './sound-prefs';
+import { nativeAsk, nativeFired, nativeLogLines, nativeMarkRead, nativeUnread } from './native-alerts';
 import { activate, addPanel, newPanel, tabsOf } from '../workspace/model';
 import { doc, setPanelMarket, targetChart, update } from '../workspace/store';
 
@@ -35,6 +37,32 @@ interface State {
 
 const [state, setState] = createStore<State>({ alerts: [], log: [], loaded: false, error: null, account: true });
 export const alertState = state;
+
+/** Log ids this page announced itself, so the native side does not tell the same firing twice. */
+const announcedLogIds = new Set<number>();
+
+let lastSeenLogId = 0;
+let bridgePrimed = false;
+
+/** New log lines (the server fired them, or this page recorded one): tell the shell once. */
+function bridgeLogLines(): void {
+  const fresh = state.log.filter((l) => l.id > lastSeenLogId);
+  if (!fresh.length) return;
+  lastSeenLogId = Math.max(lastSeenLogId, ...fresh.map((l) => l.id));
+  const announced = fresh.filter((l) => announcedLogIds.has(l.id)).map((l) => l.id);
+  for (const id of announced) announcedLogIds.delete(id);
+  nativeLogLines(
+    fresh.map((l) => ({
+      id: l.id,
+      alertId: l.alertId ?? 0,
+      title: titleOf(l),
+      body: `${l.message ? `${l.message} · ` : ''}${onClose(l.condition) ? 'close' : 'price'} ${formatPrice(l.value, digitsFor(l.market, l.value))}`,
+      market: l.market,
+      sound: soundPrefs().alerts.sound,
+    })),
+    announced,
+  );
+}
 
 /** The markets the page weighs an alert on: a watchlist's that are left to it, or the alert's own. */
 export function pageMarkets(a: Alert): string[] {
@@ -65,6 +93,8 @@ export function markLogSeen(): void {
   const newest = state.log.reduce((t, l) => Math.max(t, l.time), seen());
   setSeen(newest);
   writePref(SEEN_KEY, String(newest));
+  // MODIFIED by Clover Terminal: the Dock badge follows the page.
+  nativeMarkRead();
 }
 
 const [products, setProducts] = createSignal<Catalog | null>(null);
@@ -80,6 +110,16 @@ export async function loadAlerts(): Promise<void> {
   try {
     const { alerts, log, account } = await api.alerts();
     setState({ alerts, log, loaded: true, error: null, account: account !== false });
+    // MODIFIED by Clover Terminal: first load only primes the bridge.
+    // Lines already in the log are history, not news; after that, new
+    // lines go to the shell once (see bridgeLogLines).
+    if (!bridgePrimed) {
+      bridgePrimed = true;
+      lastSeenLogId = state.log.reduce((m, l) => Math.max(m, l.id), lastSeenLogId);
+    } else {
+      bridgeLogLines();
+    }
+    nativeUnread(state.log.filter((l) => l.time > seen()).length);
   } catch (e) {
     setState({ loaded: true, error: errorText(e) });
   }
@@ -224,6 +264,7 @@ export function openMarket(market: string): void {
 let asked = false;
 /** Asked once, on a click that makes an alert: the browser allows asking only then. */
 function askNotifications(): void {
+  nativeAsk();
   if (asked || typeof Notification === 'undefined' || Notification.permission !== 'default') return;
   asked = true;
   void Notification.requestPermission().catch(() => {});
@@ -237,6 +278,13 @@ export function announce(a: Alert, value: number, from: number | null): void {
   toast({ tone: 'alert', title, body, way, action: () => openMarket(a.market) }, 30_000);
   // The sound set in Settings, and a notice from the system when the page is out of sight (lib/alert-ring).
   void import('./alert-ring').then((m) => m.ring(a.id, title, body, () => openMarket(a.market)));
+  // MODIFIED by Clover Terminal: the macOS app shows a real notification
+  // for this firing. The log line that follows carries no id we know yet,
+  // so the shell dedupes on the log id it sees next (see bridgeLogLines).
+  nativeFired({ alertId: a.id, title, body, market: a.market, sound: soundPrefs().alerts.sound });
+  // Its log line, when the server writes it, is the same firing: remember
+  // the alert so `recorded` can mark that line announced for the shell.
+  announcedLogIds.add(-a.id);
 }
 
 const last = new Map<string, number>();
@@ -269,7 +317,14 @@ function onPrice(market: string, cur: number): void {
 /** A trigger the server took: the alert as it is now, and the log line it wrote. */
 export function recorded({ alert, log }: { alert: Alert; log: AlertLog | null }): void {
   upsert(alert);
-  if (log) setState('log', (list) => [log, ...list]);
+  if (log) {
+    setState('log', (list) => [log, ...list]);
+    // MODIFIED by Clover Terminal: this firing was announced already; its
+    // log line goes to the shell as part of the announced batch.
+    if (announcedLogIds.delete(-alert.id)) announcedLogIds.add(log.id);
+    bridgeLogLines();
+    nativeUnread(state.log.filter((l) => l.time > seen()).length);
+  }
   changed();
 }
 

@@ -590,6 +590,18 @@ export function App() {
     }
     addEventListener('keydown', onKeyDown);
     addEventListener('contextmenu', onContextMenu);
+    // MODIFIED by Clover Terminal: the shell asks for the alerts log from a
+    // notification click; switch the panel's Log tab on (and mark it read).
+    const openAlertsLog = () => {
+      showAlertsPanel();
+      const panels = Object.values(doc.panels).filter((p) => p.type === 'alerts');
+      for (const p of panels) patchPanel(p.id, { tab: 'log' });
+    };
+    addEventListener('clover-open-alerts-log', openAlertsLog);
+    if (window.name === 'clover-open-alerts-log') {
+      window.name = '';
+      openAlertsLog();
+    }
     // An error nobody caught is said, not swallowed: in an update it also ends
     // the rest of that update, and a phone has no console to read it in.
     const told = new Set<string>();

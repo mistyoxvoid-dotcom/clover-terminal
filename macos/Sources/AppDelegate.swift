@@ -1,6 +1,8 @@
 import Cocoa
 import WebKit
 
+/* MODIFIED by Clover Terminal: app menu, Preferences, notification bridge. */
+
 /// One native window. Inside it, the Clover Terminal app: a SolidJS page drawn by
 /// a Rust/WebAssembly chart engine, given by the server this app starts on
 /// 127.0.0.1, with its own PostgreSQL.
@@ -15,14 +17,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var supervisor: Supervisor?
     private var started = false
     private var aboutWindow: NSWindow?
+    private let notifier = AlertNotifier()
+    private let preferences = PreferencesWindow()
+    private var unseenCount = 0
 
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
         buildWindow()
+        wireNotifier()
         start()
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Alerts reach macOS here (macos/Sources/AlertNotifier.swift).
+    private func wireNotifier() {
+        notifier.onFired = { [weak self] _ in
+            guard let self else { return }
+            self.unseenCount = SettingsStore.int(SettingsStore.Key.unseenAlerts)
+            self.updateDockBadge()
+        }
+        notifier.onOpenAlerts = { [weak self] in
+            self?.bringForwardAndOpenAlerts()
+        }
+        notifier.onBadge = { [weak self] n in
+            guard let self else { return }
+            self.unseenCount = n
+            self.updateDockBadge()
+        }
+        preferences.sendTestNotification = { [weak self] in
+            self?.notifier.sendTest()
+        }
+    }
+
+    private func updateDockBadge() {
+        let n = unseenCount
+        NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil
+    }
+
+    /// Bring the window forward, and ask the web page to switch its alerts
+    /// panel to the Log tab (the page reads the window name).
+    private func bringForwardAndOpenAlerts() {
+        if !window.isVisible {
+            window.makeKeyAndOrderFront(nil)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        webView.evaluateJavaScript("window.name = 'clover-open-alerts-log'; window.dispatchEvent(new Event('clover-open-alerts-log'));", completionHandler: nil)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -97,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
+        configuration.userContentController.add(notifier, name: "cloverAlerts")
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.preferences.isElementFullscreenEnabled = true
         configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
@@ -266,6 +309,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         main.addItem(appItem)
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About Clover Terminal", action: #selector(showAbout(_:)), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: "Preferences…", action: #selector(showPreferences(_:)), keyEquivalent: ",").target = self
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Source Code", action: #selector(showSource(_:)), keyEquivalent: "").target = self
         appMenu.addItem(withTitle: "Licenses", action: #selector(showLicenses(_:)), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
@@ -474,6 +519,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     @objc private func closeAbout(_ sender: Any?) {
         aboutWindow?.close()
+    }
+
+    @objc private func showPreferences(_ sender: Any?) {
+        preferences.show()
     }
 
 }

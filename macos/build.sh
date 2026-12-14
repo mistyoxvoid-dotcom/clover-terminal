@@ -76,12 +76,22 @@ rm -rf "$APP" "$DMG"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/bin" "$APP/Contents/Resources/web"
 
 # The app itself, for both architectures, joined with lipo.
+# MODIFIED by Clover Terminal: every Swift file in macos/Sources is built, and
+# the frameworks the new native features need are linked.
+SWIFT_SOURCES=(macos/Sources/*.swift)
+EXTRA_FRAMEWORKS=()
+for framework in UserNotifications Sparkle AppKit Carbon Security; do
+  if [ -d "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/$framework.framework" ] || [ -f "macos/vendor/$framework.xcframework/macos-$framework/library/lib$framework.a" ]; then
+    EXTRA_FRAMEWORKS+=(-framework "$framework")
+  fi
+done
 for arch in arm64 x86_64; do
   swiftc -O -swift-version 5 \
     -target "$arch-apple-macos13.0" \
-    -framework Cocoa -framework WebKit \
+    -framework Cocoa -framework WebKit "${EXTRA_FRAMEWORKS[@]}" \
+    -F macos/vendor \
     -o "$OUT/Clover-$arch" \
-    macos/Sources/main.swift macos/Sources/AppDelegate.swift macos/Sources/Supervisor.swift
+    "${SWIFT_SOURCES[@]}"
 done
 lipo -create "$OUT/Clover-arm64" "$OUT/Clover-x86_64" -output "$APP/Contents/MacOS/Clover"
 rm -f "$OUT/Clover-arm64" "$OUT/Clover-x86_64"

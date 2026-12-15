@@ -340,6 +340,70 @@ dialogs. No web-view console is available in the native app
 the browser console showed only the expected local-sign-in
 401s. Nothing is pushed.
 
+## Page dialogs, files, links and clear buttons in the native app (2026-12-15)
+
+The Layouts bug was one case of a class: the page asks for
+something the native shell must answer. Every ask in
+`web/` was searched and checked against `AppDelegate.swift`.
+
+| Ask in the page | Where | Native shell |
+| --- | --- | --- |
+| `confirm` / `prompt` / `alert` | LayoutsMenu, Library, AlertsPanel (delete all, clear log), App.tsx and Settings (reset workspace, switch id), Account (sign out, keep, unlink), FlowPanel, LayoutPicker, Settings Advanced (footprints, candle history) | NSAlert boxes (`ebd7e28`). Answered. |
+| `<input type="file">` | LayoutsMenu and Library, JSON only | NSOpenPanel, `.json` only (`ebd7e28`). Answered. |
+| blob / anchor downloads | LayoutsMenu export, Library download (script, drawing), StrategyTester CSV, PnlCard PNG | WKDownloadDelegate, save panel, `.download` policy (`ebd7e28`, `41ff612`). Answered. |
+| `window.open('', '_blank')` | Account (Telegram/Discord sign-in), Settings (Discord connect) | `createWebViewWith` answers null for about:blank, so the page's own fallback `location.href = url` runs and the policy sends it to the browser. |
+| `target="_blank"` links | Help (Hugging Face), AnnouncementBar, IndicatorPicker and FormulaEditor (`/community.html`, `/doc.html`), BacktestSetup (`/doc.html#strategies`), Account and Settings (Telegram), AccountsView (venue API page) | External links went to the browser. Local pages were loaded into the app's own web view, replacing the app (no Back button). Fixed in `16a7405`: local pages go to the default browser too. |
+| `navigator.clipboard` | FormulaEditor (writeText), StrategyTester, community page share, Settings browser id, ChartPanel copy, capture.ts and PnlCard image write | WKWebView supports writeText. Answered. Image write not tested. |
+| `beforeunload` | `lib/rule-watch.ts` (warning when page-only alerts would stop) | WKWebView does not run beforeunload handlers and has no delegate ask for it. Not handled; no fix. |
+| print dialogs | none in the web code | — |
+| drag and drop of files | none; only panel moving (`workspace/Layout.tsx`) | — |
+
+### Tested live, real UI (build `16a7405`)
+
+- Journal trade: added by hand (BTCUSDT long 44,000 / 43,000 /
+  46,000), History, opened it, Delete then Delete for good:
+  removed; `journal_trade` 0 rows.
+- Alert: created (BTCUSDT crossing 44,318.2), it triggered; More →
+  Delete all alerts showed "Delete all 1 alerts?" and OK removed
+  it (0 rows); More → Clear log showed "Clear 3 log entries?"
+  and OK emptied `alert_log`.
+- Drawing: trendline drawn on BTCUSDT 1h, Library → Delete
+  showed "Delete trendline · 2026-12-15 14:19?" and OK removed
+  it (0 rows).
+- Saved layout: "+ Save the layout in use" → prompt, typed
+  "DeleteLayoutTest" (now verified to type), Enter → toast
+  "Saved DeleteLayoutTest"; × showed "Delete DeleteLayoutTest?
+  The layout in use stays as it is." and OK left the Saved
+  list at "None yet".
+- Settings → Advanced: Reset workspace showed "Replace this
+  workspace with the default layout?" and OK loaded the default
+  layout; General → Delete all footprints showed its confirm and
+  the card read "nothing · 0 markets" (was 105 KB · 2 markets);
+  Delete all candle history showed its confirm and read
+  "nothing · 0 markets" (was 74.4 MB · 8 markets).
+- External links: BacktestSetup "Strategy words ↗", the
+  IndicatorPicker community showcase link, the Frost Script
+  "the full reference ↗" and Help's Hydromancer Reservoir link
+  each opened the right URL in Firefox (the default browser) in
+  a new tab, and the app stayed intact behind it. The first three
+  are the local pages fixed in `16a7405`.
+- Clipboard: Frost Script "Pine Script → Frost: copy AI
+  instructions" showed "Copied the instructions for an AI" and
+  `pbpaste` held 21,125 bytes starting "INSTRUCTIONS FOR AN AI:
+  CONVERT A PINE SCRIPT v6…".
+- Could not test: the Announcement "Read more" link (no
+  announcement set), Telegram/Discord connect links (no bot keys
+  on this server), the AccountsView exchange API link (no venue
+  connected), the Settings browser-id Copy button (this browser
+  is signed in, so the row is hidden), and clipboard image
+  writes.
+
+Cleanup: all test rows removed (drawing, alert, alert_log,
+journal_trade 0; workspace saved layouts empty), no files in
+Downloads, the four Firefox tabs the link tests opened were
+closed. The clipboard now holds the copied AI instructions
+(the previous contents could not be restored).
+
 ## Build
 
 ```sh

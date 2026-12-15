@@ -886,8 +886,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         // MODIFIED by Clover Terminal (feature 1): show the Backups folder in Finder.
         if type == "revealBackups" {
             DispatchQueue.main.async {
-                let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                let folder = support?.appendingPathComponent("tradoor/Backups", isDirectory: true)
+                // MODIFIED by Clover Terminal: use the same data folder the
+                // supervisor uses, so CLOVER_DATA_DIR test runs open the
+                // folder with the snapshots, not the real one.
+                let folder: URL?
+                if let override = ProcessInfo.processInfo.environment["CLOVER_DATA_DIR"], !override.isEmpty {
+                    folder = URL(fileURLWithPath: override, isDirectory: true).appendingPathComponent("data/Backups", isDirectory: true)
+                } else {
+                    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                    folder = support?.appendingPathComponent("tradoor/data/Backups", isDirectory: true)
+                }
                 if let folder = folder, FileManager.default.fileExists(atPath: folder.path) {
                     NSWorkspace.shared.open(folder)
                 } else {

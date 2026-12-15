@@ -310,6 +310,16 @@ else
   fi
 fi
 
+# MODIFIED by Clover Terminal: placeholder reminder and release gate.
+if python3 macos/release-check.py "$APP" >/dev/null 2>&1; then
+  echo "source and update URLs: no placeholders remain"
+else
+  echo "warning: placeholder source/update URLs remain in About/SOURCE.txt/Info.plist (see docs/RELEASING.md)"
+  if [ "${CLOVER_RELEASE:-0}" = "1" ]; then
+    python3 macos/release-check.py "$APP" || exit 1
+  fi
+fi
+
 printf '\nBuilt %s\n' "$APP"
 printf 'Built %s\n' "$DMG"
 printf 'Open the app with: open "%s"\n' "$APP"

@@ -14,21 +14,25 @@ Clover Terminal". The repository's LICENSE file is unchanged.
 
 The complete corresponding source for this build:
 
-1. The upstream source is at:
-       https://github.com/tradoor-terminal/tradoor
+<!-- PLACEHOLDER: replace both bracketed values with the real Clover Terminal
+     repository URL before shipping. Keep in step with the About panel
+     (macos/Sources/AppDelegate.swift cloverSourceCodeURL), Info.plist SUFeedURL
+     and docs/RELEASING.md. macos/release-check.py flags this file until replaced. -->
 
-2. The changes made for Clover Terminal, and the scripts that build this app
-   (macos/build.sh, macos/vendor-postgres.sh, macos/Sources, macos/Info.plist,
-   macos/assets), are in the "clover-terminal" folder of the same project:
-       https://github.com/tradoor-terminal/tradoor/tree/clover-terminal
-
+1. Clover Terminal repository (changes and build scripts for this app):
+       <CLOVER-REPO-URL-PLACEHOLDER>
+   The repository contains the "clover-terminal" folder with macos/build.sh,
+   macos/vendor-postgres.sh, macos/Sources, macos/Info.plist and macos/assets.
    Changed files, in short: web/index.html, web/public/* (mark, favicon,
    logo, icons), and the web sources whose header says "MODIFIED by Clover
    Terminal".
 
-3. If you have this app but cannot reach those addresses, the seller or
-   distributor of this copy must give you the source on request: ask them,
-   or write to the address in the app's Credits.
+2. Upstream work: Tradoor Terminal, free software under AGPL-3.0, credited in
+   the About panel. Its upstream source is the base of this fork.
+
+3. If you have this app but cannot reach the Clover Terminal repository,
+   the seller or distributor of this copy must give you the source on
+   request: ask them, or write to the address in the app's Credits.
 
 How to rebuild, from the source above:
 

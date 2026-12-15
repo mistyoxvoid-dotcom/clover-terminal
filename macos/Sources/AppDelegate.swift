@@ -1007,6 +1007,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     // MARK: - About, source and licenses
 
+    // PLACEHOLDER — replace with the real Clover Terminal repository URL before
+    // shipping. It is shown in the About panel and must match macos/SOURCE.txt,
+    // Info.plist SUFeedURL and docs/RELEASING.md. macos/release-check.py fails
+    // (and CLOVER_RELEASE=1 ./macos/build.sh stops) while this placeholder remains.
+    private static let cloverSourceCodeURL = "https://example.invalid/clover-terminal"
+
     /// Who made what: Tradoor and its author are credited here, and nowhere else
     /// in the window.
     private func credits() -> NSAttributedString {
@@ -1041,7 +1047,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         add("Copyright the PostgreSQL Global Development Group", small)
         add("and contributors, under the PostgreSQL License.", small)
         add("")
-        add("Source code and license texts: App menu → Source Code,", small)
+        add("Source code: \(Self.cloverSourceCodeURL)", small)
+        add("Source code file and license texts: App menu → Source Code,", small)
         add("and App menu → Licenses.", small)
         return text
     }

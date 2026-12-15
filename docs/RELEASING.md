@@ -1,6 +1,31 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Releasing Clover Terminal: updates with Sparkle 2
 
+## Placeholders to replace before shipping
+
+**Do not ship a build while any of these placeholders remain.** The public
+Clover Terminal repository URL and its Sparkle feed URL are not known yet, so
+they are written as clearly marked placeholders. Replace all four places and
+keep them identical:
+
+1. **About panel and Source Code menu item** — `macos/Sources/AppDelegate.swift`,
+   constant `cloverSourceCodeURL` (`https://example.invalid/clover-terminal`
+   today). The About panel shows it, and App/Help → Source Code opens
+   `SOURCE.txt` next to the app.
+2. **Shipped SOURCE.txt** — `macos/SOURCE.txt`,
+   `<CLOVER-REPO-URL-PLACEHOLDER>` (copied into
+   `Contents/Resources/SOURCE.txt` by `macos/build.sh`).
+3. **Sparkle feed** — `macos/Info.plist`, key `SUFeedURL`
+   (`https://example.invalid/clover-terminal/appcast.xml` today).
+4. **Update appcast** — `dist/updates/appcast.xml` written by `macos/build.sh`
+   from `SUFeedURL`; rebuild after changing Info.plist.
+
+`python3 macos/release-check.py "dist/macos/Clover Terminal.app"` scans the
+binary's About string, `SOURCE.txt` and `Info.plist`. It exits 1 with a list
+while any placeholder remains. `CLOVER_RELEASE=1 ./macos/build.sh` runs that
+check at the end and stops the build if it fails. A normal local build only
+prints a reminder, so development builds can still be tested.
+
 ## How the update flow works
 
 1. `./macos/build.sh` builds the universal app and disk image as before,

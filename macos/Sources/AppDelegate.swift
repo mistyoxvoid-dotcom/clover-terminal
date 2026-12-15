@@ -120,6 +120,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         } else {
             NSApp.activate(ignoringOtherApps: true)
         }
+        // A clover:// URL may have started the app before the window existed
+        // (see application(_:open:)). The window is built now; if such a link
+        // is waiting, make sure a hidden-at-login start shows it. The link
+        // itself is delivered by didFinish navigation once the page loads.
+        if pendingDeepLink != nil, startedHiddenAtLogin {
+            startedHiddenAtLogin = false
+            noteShown()
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 
     /// Alerts reach macOS here (macos/Sources/AlertNotifier.swift).
@@ -822,6 +832,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.scheme?.lowercased() == "clover" {
             pendingDeepLink = url
+            // A URL can start the app: AppKit calls this before
+            // applicationDidFinishLaunching has built the window, so the
+            // window and web view are not there yet. Keep only the link;
+            // didFinishLaunching shows the window, and the page load
+            // (didFinish navigation) delivers the link.
+            guard let window = window, let webView = webView else { return }
             if startedHiddenAtLogin || !window.isVisible {
                 startedHiddenAtLogin = false
                 noteShown()

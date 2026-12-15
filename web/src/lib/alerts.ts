@@ -338,6 +338,14 @@ export function recorded({ alert, log }: { alert: Alert; log: AlertLog | null })
     if (announcedLogIds.delete(-alert.id)) announcedLogIds.add(log.id);
     bridgeLogLines();
     nativeUnread(state.log.filter((l) => l.time > seen()).length);
+  } else {
+    // The server took no firing (log null): this page may already have
+    // announced one for this alert. Forget that announcement, so a later
+    // real firing of this alert is not mistaken for the announced one and
+    // suppressed by the shell — and so the optimistic local state this
+    // page showed (armed, just fired) is replaced by the server's row,
+    // which upsert above already did.
+    announcedLogIds.delete(-alert.id);
   }
   changed();
 }

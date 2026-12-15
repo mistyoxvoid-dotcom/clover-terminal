@@ -40,3 +40,6 @@ All live tests used a throwaway data folder (`CLOVER_DATA_DIR=/tmp/clover-qa-dat
 - `macos/brand-check.py` now fails on any hostname containing "tradoor", in text and in binaries.
 - DNS-over-HTTPS: setting added (`GET/PUT /api/network/doh`, saved in `app_setting` key `doh_enabled`, default on) and a Settings → General row. **Setting toggle not tested live.**
 - Universal build and brand-check output are in the final report.
+
+## Retest note (after rebuild with restore SQL fix)
+The universal build succeeded and brand-check passed. A live retest of `POST /api/backups/restore` was attempted on the throwaway folder, but the test instance's PostgreSQL stopped during that launch (`connection to server` errors, `shutting down` in the throwaway log), so the retest could not be completed. The restore fix is compiled but **not confirmed live**. Newer-schema refusal is covered by the unit test; live check was blocked by the same database stop.

@@ -1,30 +1,42 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Releasing Clover Terminal: updates with Sparkle 2
 
-## Placeholders to replace before shipping
+## Repository and update URLs
 
-**Do not ship a build while any of these placeholders remain.** The public
-Clover Terminal repository URL and its Sparkle feed URL are not known yet, so
-they are written as clearly marked placeholders. Replace all four places and
-keep them identical:
+The public repository is `https://github.com/mistyoxvoid-dotcom/clover-terminal`.
+The appcast of the latest release is
+`https://github.com/mistyoxvoid-dotcom/clover-terminal/releases/latest/download/appcast.xml`.
+If either URL changes, change all four places and keep them in step:
 
 1. **About panel and Source Code menu item** — `macos/Sources/AppDelegate.swift`,
-   constant `cloverSourceCodeURL` (`https://example.invalid/clover-terminal`
-   today). The About panel shows it, and App/Help → Source Code opens
-   `SOURCE.txt` next to the app.
-2. **Shipped SOURCE.txt** — `macos/SOURCE.txt`,
-   `<CLOVER-REPO-URL-PLACEHOLDER>` (copied into
+   constant `cloverSourceCodeURL`. The About panel shows it, and App/Help →
+   Source Code opens `SOURCE.txt` next to the app.
+2. **Shipped SOURCE.txt** — `macos/SOURCE.txt` (copied into
    `Contents/Resources/SOURCE.txt` by `macos/build.sh`).
-3. **Sparkle feed** — `macos/Info.plist`, key `SUFeedURL`
-   (`https://example.invalid/clover-terminal/appcast.xml` today).
-4. **Update appcast** — `dist/updates/appcast.xml` written by `macos/build.sh`
-   from `SUFeedURL`; rebuild after changing Info.plist.
+3. **Sparkle feed** — `macos/Info.plist`, key `SUFeedURL`.
+4. **Update appcast** — `dist/updates/appcast.xml` written by `macos/build.sh`:
+   its enclosure points at `releases/download/v<version>/Clover%20Terminal-<version>.zip`
+   and its release notes link at `releases/tag/v<version>`. Rebuild after changing
+   Info.plist.
 
 `python3 macos/release-check.py "dist/macos/Clover Terminal.app"` scans the
 binary's About string, `SOURCE.txt` and `Info.plist`. It exits 1 with a list
-while any placeholder remains. `CLOVER_RELEASE=1 ./macos/build.sh` runs that
-check at the end and stops the build if it fails. A normal local build only
-prints a reminder, so development builds can still be tested.
+if a placeholder (`example.invalid`, `<CLOVER-REPO-URL-PLACEHOLDER>`) remains.
+`CLOVER_RELEASE=1 ./macos/build.sh` runs that check at the end and stops the
+build if it fails.
+
+## Publishing a release
+
+1. Build: `CLOVER_RELEASE=1 ./macos/build.sh` (ad-hoc signed unless
+   `CODESIGN_IDENTITY` is set). It writes `dist/macos/Clover Terminal-<version>.dmg`,
+   `dist/updates/Clover Terminal-<version>.zip` and `dist/updates/appcast.xml`.
+2. Commit and push `main`, then create a GitHub release whose tag is `v<version>`
+   (the version in `Cargo.toml`, here `0.14.1`) and upload three assets:
+   the `.dmg`, the `.zip` and `appcast.xml`. The feed and the enclosure are
+   fetched from that tag; a different tag name breaks both.
+3. Existing installs see the update on **Check for Updates…** only when the
+   new build is signed with the same identity (a Developer ID). An ad-hoc
+   build is only spread by a fresh download of the new `.dmg`.
 
 ## How the update flow works
 
@@ -35,11 +47,10 @@ prints a reminder, so development builds can still be tested.
    comes from `macos/vendor/bin/sign_update`, which reads the private key
    from your login Keychain. If no key is found the step warns and writes
    no appcast; the app and disk image still build.
-2. Upload `appcast.xml` and the `.zip` to where `SUFeedURL` points
-   (Info.plist). Today that URL is a clearly marked placeholder
-   (`https://example.invalid/clover-terminal/appcast.xml`) — replace it,
-   in `macos/Info.plist` only, with the GitHub Pages or Releases URL once
-   the public repo exists, then rebuild. The app fetches over https.
+2. Upload `appcast.xml` and the `.zip` to the GitHub release tagged
+   `v<version>` (see "Publishing a release"). `SUFeedURL` reads the latest
+   release's `appcast.xml` over https; the enclosure reads the `.zip` from that
+   tag.
 3. On a user's Mac, **Check for Updates…** (app menu, or Preferences →
    Auto-Update → Check for Updates Now) asks Sparkle to fetch the feed.
    If the feed's `sparkle:version` is higher than the installed

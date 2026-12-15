@@ -193,15 +193,16 @@ step "Update archive and signed appcast"
 # MODIFIED by Clover Terminal (feature 4): a zipped copy of the signed app for
 # Sparkle, a signed appcast.xml beside it, and an EdDSA signature from
 # sign_update (private key in the login Keychain only; see docs/RELEASING.md).
-# The archive and appcast land in dist/updates/ ready to upload. The feed
-# URL itself is SUFeedURL in macos/Info.plist (placeholder until the repo
-# exists); signing is skipped with a warning if no key is in the Keychain.
+# The archive and appcast land in dist/updates/ ready to upload to the GitHub
+# release tagged v$VERSION. The feed URL itself is SUFeedURL in macos/Info.plist
+# (the latest release's appcast.xml); signing is skipped with a warning if no
+# key is in the Keychain.
 UPDATE_DIR="dist/updates"
 mkdir -p "$UPDATE_DIR"
 UPDATE_ZIP="$UPDATE_DIR/Clover Terminal-$VERSION.zip"
 rm -f "$UPDATE_ZIP"
 ditto -c -k --keepParent "$APP" "$UPDATE_ZIP"
-UPDATE_URL="https://example.invalid/clover-terminal/$(basename "$UPDATE_ZIP")"
+UPDATE_URL="https://github.com/mistyoxvoid-dotcom/clover-terminal/releases/download/v$VERSION/Clover%20Terminal-$VERSION.zip"
 # Tools sit beside the framework in the vendored distribution; the
 # versioned layout keeps a copy inside Versions/B as well.
 SPARKLE_SIGN=""
@@ -224,7 +225,7 @@ if [ -n "$SPARKLE_SIGN" ] && [ -x "$SPARKLE_SIGN" ]; then
     <title>Clover Terminal</title>
     <item>
       <title>Clover Terminal $VERSION</title>
-      <sparkle:releaseNotesLink>https://example.invalid/clover-terminal/notes-$VERSION.html</sparkle:releaseNotesLink>
+      <sparkle:releaseNotesLink>https://github.com/mistyoxvoid-dotcom/clover-terminal/releases/tag/v$VERSION</sparkle:releaseNotesLink>
       <pubDate>$(date -Ru)</pubDate>
       <enclosure url="$UPDATE_URL" length="$ENC_LEN" sparkle:edSignature="$ED_SIG" sparkle:version="$VERSION" sparkle:shortVersionString="$VERSION" />
     </item>

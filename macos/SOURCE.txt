@@ -14,15 +14,12 @@ Clover Terminal". The repository's LICENSE file is unchanged.
 
 The complete corresponding source for this build:
 
-<!-- PLACEHOLDER: replace both bracketed values with the real Clover Terminal
-     repository URL before shipping. Keep in step with the About panel
-     (macos/Sources/AppDelegate.swift cloverSourceCodeURL), Info.plist SUFeedURL
-     and docs/RELEASING.md. macos/release-check.py flags this file until replaced. -->
-
 1. Clover Terminal repository (changes and build scripts for this app):
-       <CLOVER-REPO-URL-PLACEHOLDER>
-   The repository contains the "clover-terminal" folder with macos/build.sh,
-   macos/vendor-postgres.sh, macos/Sources, macos/Info.plist and macos/assets.
+       https://github.com/mistyoxvoid-dotcom/clover-terminal
+   The repository holds macos/build.sh, macos/vendor-postgres.sh,
+   macos/Sources, macos/Info.plist and macos/assets. Keep this URL in step
+   with the About panel (macos/Sources/AppDelegate.swift cloverSourceCodeURL)
+   and docs/RELEASING.md.
    Changed files, in short: web/index.html, web/public/* (mark, favicon,
    logo, icons), and the web sources whose header says "MODIFIED by Clover
    Terminal".
@@ -36,7 +33,7 @@ The complete corresponding source for this build:
 
 How to rebuild, from the source above:
 
-    cd tradoor
+    cd clover-terminal         # the repository root
     ./macos/vendor-postgres.sh   # builds PostgreSQL 18 for the app (once)
     ./macos/build.sh             # builds and signs Clover Terminal.app and .dmg
 

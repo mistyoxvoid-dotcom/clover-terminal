@@ -3,7 +3,20 @@
 
 This repository is **Clover Terminal**: a rebranded build of the Tradoor Terminal code base (AGPL-3.0) with a native macOS app, extra features, and many bug fixes. This branch is 95 commits ahead of `tradoor-terminal/tradoor` `main`.
 
-**This is a testing build, not a release.** Read [Status and limits](#status-and-limits) before you file a bug.
+**This is a testing build.** Read [Status and limits](#status-and-limits) before you file a bug.
+
+## Download and install on your Mac
+
+1. Open the [latest release](https://github.com/mistyoxvoid-dotcom/clover-terminal/releases/latest) and download **`Clover Terminal-0.14.1.dmg`**.
+2. Open the disk image and drag **Clover Terminal** into **Applications**.
+3. Open Clover Terminal. The app brings its own database and server and needs nothing else installed.
+4. **First open on another Mac:** the app is not notarized by Apple yet (no Developer ID on this build), so macOS blocks it once. Do one of these:
+   - **macOS 15 or later:** try to open it, then go to **System Settings → Privacy & Security**, press **Open Anyway**, and open Clover Terminal again.
+   - **Older macOS:** Control-click (or right-click) Clover Terminal, choose **Open**, then **Open** again.
+   - **Terminal:** `xattr -dr com.apple.quarantine "/Applications/Clover Terminal.app"` and then open it.
+   The disk image also has a file **Install Clover Terminal.txt** with these steps.
+
+Requirements: macOS 13 or later, Apple silicon or Intel. Your data stays in `~/Library/Application Support/tradoor`. The app checks for updates at this repository's latest release (GitHub); automatic checks are off by default.
 
 The full test record is in [`docs/QA-REPORT.md`](docs/QA-REPORT.md). Feature details are in [`docs/FEATURES.md`](docs/FEATURES.md) and [`HANDOFF.md`](HANDOFF.md). `README.md` is the upstream Tradoor Terminal readme; its build commands still apply here.
 
@@ -158,8 +171,8 @@ Use a throwaway folder (C). Exact texts and numbers below were seen in the real 
 
 ## Status and limits
 
-- **Not a release.** The About panel / Source Code menu (`macos/Sources/AppDelegate.swift`), `macos/SOURCE.txt`, and the Sparkle feed URL (`macos/Info.plist`) still hold clearly marked placeholders (`https://example.invalid/clover-terminal`, `<CLOVER-REPO-URL-PLACEHOLDER>`). `python3 macos/release-check.py "dist/macos/Clover Terminal.app"` is expected to exit 1 with those three findings. Do not publish a release binary until the real repo/feed URL is set (see `docs/RELEASING.md`).
-- **macOS app signature:** builds without a Developer ID are ad-hoc signed and run only on the build machine. A downloaded copy needs a Developer ID signature and notarization. The Sparkle install step was not completed in testing (it needs same-certificate builds).
+- **Testing build, not notarized.** The About panel / Source Code menu (`macos/Sources/AppDelegate.swift`), `macos/SOURCE.txt` and the Sparkle feed URL (`macos/Info.plist`) now point at `https://github.com/mistyoxvoid-dotcom/clover-terminal` and its latest release; `python3 macos/release-check.py "dist/macos/Clover Terminal.app"` passes. The build is ad-hoc signed (no Apple Developer ID on this machine), so macOS blocks the first open on another Mac until the reader follows the steps in [Download and install on your Mac](#download-and-install-on-your-mac). With a Developer ID and notarization the same steps would not be needed.
+- **Auto-update install:** the Sparkle feed and signed appcast are published with each release, and the app fetches them, but installing an update over an existing app needs the same code-signing certificate on both builds; that was not seen to complete with ad-hoc builds. For now, update by downloading the new `.dmg`.
 - **Tested only on a throwaway data folder** for the QA passes; your own data has not been migrated or touched.
 - **Not exercised live:** completing a trading-key import with a real registered testnet agent key; placing real orders; online calendar failure state with no network; all Exchange venues; native file pickers and hand tests marked "needs hand test" in `HANDOFF.md`; the Playwright-free automation limits listed in `docs/QA-REPORT.md`.
 - **Network:** charts, the browser footprint recorder, candle-history fill and the optional online calendar need outbound access to the exchanges (and nasdaq.com / federalreserve.gov for the online calendar). Offline these show the offline/empty states.

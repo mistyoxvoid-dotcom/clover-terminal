@@ -57,11 +57,10 @@
 	     from Dock/Finder, Cmd+Q, or logout/shutdown still ends the app. -->
 	<key>NSSupportsAutomaticTermination</key>
 	<true/>
-	<!-- Auto-update (feature 4, Sparkle 2). The feed URL is a placeholder until
-	     the public repo exists: replace it with the GitHub Pages / Releases
-	     appcast URL, and only there (docs/RELEASING.md). -->
+	<!-- Auto-update (feature 4, Sparkle 2): the appcast uploaded to the latest
+	     GitHub release of the Clover Terminal repository (docs/RELEASING.md). -->
 	<key>SUFeedURL</key>
-	<string>https://example.invalid/clover-terminal/appcast.xml</string>
+	<string>https://github.com/mistyoxvoid-dotcom/clover-terminal/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>I+diphp2+VylqytPKMEwDfmw8o17SzTop9PXrl8SMn4=</string>
 	<key>SUEnableAutomaticChecks</key>

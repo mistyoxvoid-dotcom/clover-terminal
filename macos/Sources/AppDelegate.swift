@@ -1031,11 +1031,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     // MARK: - About, source and licenses
 
-    // PLACEHOLDER — replace with the real Clover Terminal repository URL before
-    // shipping. It is shown in the About panel and must match macos/SOURCE.txt,
-    // Info.plist SUFeedURL and docs/RELEASING.md. macos/release-check.py fails
-    // (and CLOVER_RELEASE=1 ./macos/build.sh stops) while this placeholder remains.
-    private static let cloverSourceCodeURL = "https://example.invalid/clover-terminal"
+    // The Clover Terminal repository, shown in the About panel. It must match
+    // macos/SOURCE.txt and docs/RELEASING.md. macos/release-check.py fails
+    // (and CLOVER_RELEASE=1 ./macos/build.sh stops) if a placeholder URL remains.
+    private static let cloverSourceCodeURL = "https://github.com/mistyoxvoid-dotcom/clover-terminal"
 
     /// Who made what: Tradoor and its author are credited here, and nowhere else
     /// in the window.

@@ -1,4 +1,4 @@
-> **Clover Terminal — testing build.** This repository is a rebranded build of the Tradoor Terminal code base with a native macOS app, extra features and bug fixes. **Start with [TESTING.md](TESTING.md)**: what changed, how to build and run, what to test, and known limits. The readme below is the upstream Tradoor Terminal readme; its build commands still apply.
+> **Clover Terminal — testing build.** This repository is a rebranded build of the Tradoor Terminal code base with a native macOS app, extra features and bug fixes. **Download for macOS:** [latest release](https://github.com/mistyoxvoid-dotcom/clover-terminal/releases/latest) (`.dmg`, macOS 13+, Apple silicon and Intel). **Start with [TESTING.md](TESTING.md)**: how to install and open it on another Mac, what changed, what to test, and known limits. The readme below is the upstream Tradoor Terminal readme; its build commands still apply.
 
 <p align="center">
   <a href="https://tradoorterminal.com/">

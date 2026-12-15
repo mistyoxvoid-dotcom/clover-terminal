@@ -28,9 +28,9 @@ Preferences → Server Secrets.
 
 ## Auto-update (feature 4)
 
-Sparkle fetches the appcast at `SUFeedURL` in `macos/Info.plist` — today
-a clearly marked placeholder (`https://example.invalid/clover-terminal/appcast.xml`),
-so no connection is made until the public repo URL replaces it. With
+Sparkle fetches the appcast at `SUFeedURL` in `macos/Info.plist`
+(`https://github.com/mistyoxvoid-dotcom/clover-terminal/releases/latest/download/appcast.xml`).
+With
 automatic checks on (Preferences → Auto-Update), the app fetches that feed
 periodically over https and, when a newer signed build exists, downloads
 the update zip from the URL in the feed. See `docs/RELEASING.md`.
@@ -103,4 +103,4 @@ Notes:
 
 ## Update (2026-12-15, latest pass)
 - DNS-over-HTTPS is listed here as required: the server resolves exchange names via `https://1.1.1.1/dns-query` and `https://8.8.8.8/resolve`. This can be turned off in Settings → General → **DNS-over-HTTPS** (saved as `app_setting.doh_enabled`, default on); turning it off means the system resolver is used instead. API: `GET/PUT /api/network/doh`.
-- The About panel source URL and the Help → Source Code item currently point at a placeholder (`https://example.invalid/clover-terminal`); they are replaced with the real Clover repository URL before shipping (see `docs/RELEASING.md`). No network call is made to the placeholder in normal use.
+- The About panel source URL and the Help → Source Code item point at the Clover repository (`https://github.com/mistyoxvoid-dotcom/clover-terminal`). No network call is made to it in normal use; it opens in the browser only when the reader clicks it (see `docs/RELEASING.md`).

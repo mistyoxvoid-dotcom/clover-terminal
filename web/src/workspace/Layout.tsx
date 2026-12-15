@@ -24,6 +24,8 @@ const MobileShell = lazy(() => import('./MobileShell').then((m) => ({ default: m
 // Side panels, fetched when a layout shows one: the chart and watchlist come first.
 const EconPanel = lazy(() => import('../panels/EconPanel').then((m) => ({ default: m.EconPanel })));
 const CorrelationPanel = lazy(() => import('../panels/CorrelationPanel').then((m) => ({ default: m.CorrelationPanel })));
+// MODIFIED by Clover Terminal (feature 5): read-only portfolio panel.
+const PortfolioPanel = lazy(() => import('../panels/PortfolioPanel').then((m) => ({ default: m.PortfolioPanel })));
 const Trading = lazy(() => import('../panels/trading'));
 const WatchlistPanel = lazy(() => import('../panels/WatchlistPanel').then((m) => ({ default: m.WatchlistPanel })));
 const ValuesPanel = lazy(() => import('../panels/ValuesPanel').then((m) => ({ default: m.ValuesPanel })));
@@ -44,7 +46,7 @@ export function panelTitle(p: Panel): string {
   // Flow and Signal list what the server follows, whatever chart they drive.
   if (p.type === 'flow') return tl('Flow');
   if (p.type === 'signals') return tl('Signal');
-  if (p.type === 'econ' || p.type === 'positions') return tl(PANEL_TITLE[p.type]);
+  if (p.type === 'econ' || p.type === 'positions' || p.type === 'portfolio') return tl(PANEL_TITLE[p.type]);
   // Every trade and the book now: no timeframe to them.
   if (p.type === 'dom' || p.type === 'tape' || p.type === 'trade' || p.type === 'liqmap') return `${tl(PANEL_TITLE[p.type])} · ${symbolOf(marketOf(p))}`;
   const label = `${symbolOf(marketOf(p))} ${tfLabel(timeframeOf(p))}`;
@@ -390,6 +392,8 @@ export function PanelView(props: { panel: Panel }) {
       return <EconPanel panel={p} />;
     case 'correlation':
       return <CorrelationPanel panel={p} />;
+    case 'portfolio':
+      return <PortfolioPanel />;
     case 'trade':
     case 'positions':
       return <Trading panel={p} />;

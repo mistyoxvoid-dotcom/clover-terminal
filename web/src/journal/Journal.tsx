@@ -20,6 +20,11 @@ import { NumField, Tabs } from '../components/controls';
 import { SymbolSearch } from '../components/SymbolSearch';
 import { api, catalog, errorText, type AccountStatus } from '../lib/api';
 import { readPref, writePref } from '../lib/prefs';
+// MODIFIED by Clover Terminal (feature 5): tax export dialog.
+import { Dialog } from '../components/Dialog';
+import { trainingApi } from '../training/model';
+import { journalToTax, paperToTax, rowsFor, totalsOf, taxCsv, taxSummaryHtml, yearRows, type TaxMethod, type TaxTrade } from '../lib/tax';
+import { toast } from '../lib/toasts';
 import { rememberSize } from '../lib/drawing-options';
 import { defaultStyle } from '../lib/drawing-style';
 import { formatPrice, roughDecimals } from '../lib/format';
@@ -95,6 +100,8 @@ export function Journal() {
   // MODIFIED by Clover Terminal (feature 9): keep the open tab across a load,
   // as the dashboard period and history view already keep theirs; default stays dashboard.
   const [tab, setTabState] = createSignal<Tab>(readPref(TAB_KEY) === 'analytics' ? 'analytics' : 'dashboard');
+  // MODIFIED by Clover Terminal (feature 5): tax export dialog open.
+  const [taxOpen, setTaxOpen] = createSignal(false);
   const setTab = (t: Tab) => { setTabState(t); writePref(TAB_KEY, t); };
   const [focus, setFocus] = createSignal<Focus | null>(null);
   let body: HTMLDivElement | undefined;
@@ -211,6 +218,11 @@ export function Journal() {
         </Show>
         <span class="grow" />
         <Show when={signedIn()}>
+          <button class="tb" data-tip={tl('Closed trades for a tax year, as a CSV')} onClick={() => setTaxOpen(true)}>
+            <span>{tl('Tax export')}</span>
+          </button>
+        </Show>
+        <Show when={signedIn()}>
           <button class="tb" data-tip="Add a trade by hand" onClick={() => setAdding(true)}>
             <Icon name="plus" size={12} />
             <span>{tl('Trade')}</span>
@@ -229,6 +241,9 @@ export function Journal() {
             </button>
           </div>
         )}
+      </Show>
+      <Show when={taxOpen()}>
+        <TaxExportDialog trades={trades()} onClose={() => setTaxOpen(false)} />
       </Show>
       <div class="jr-body" ref={body}>
         <Show when={account()} fallback={waiting()}>
@@ -1823,5 +1838,142 @@ function ReviewTab(props: { trades: Trade[] }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/* MODIFIED by Clover Terminal (feature 5): tax export dialog. */
+function TaxExportDialog(props: { trades: Trade[]; onClose(): void }) {
+  const nowYear = new Date().getUTCFullYear();
+  const [year, setYear] = createSignal(nowYear);
+  const [method, setMethod] = createSignal<TaxMethod>('fifo');
+  const [includePaper, setIncludePaper] = createSignal(false);
+  const [paper, setPaper] = createSignal<TaxTrade[]>([]);
+  const [paperState, setPaperState] = createSignal<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const journalTax = createMemo(() => props.trades.map(journalToTax).filter((t): t is TaxTrade => t !== null));
+  const rows = createMemo(() => yearRows(rowsFor([...journalTax(), ...(includePaper() ? paper() : [])], method()), year()));
+  const total = createMemo(() => totalsOf(rows()));
+  const opts = () => ({ year: year(), method: method(), includePaper: includePaper() });
+  const loadPaper = async () => {
+    if (paperState() !== 'idle') return;
+    setPaperState('loading');
+    try {
+      const h = await trainingApi.history();
+      setPaper(h.trades.map(paperToTax));
+      setPaperState('done');
+    } catch (e) {
+      setPaperState('error');
+      toast({ tone: 'warn', title: tl('Paper trades could not be read'), body: errorText(e) });
+    }
+  };
+  const download = (name: string, text: string, type: string) => {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const n = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (
+    <Dialog class="tax-dialog" title={tl('Tax export')} onClose={props.onClose}>
+      <div class="pf-body">
+        <p class="dim pf-note">{tl('This is a data export, not tax advice. Rules differ by country.')}</p>
+        <div class="set-inline tax-opts">
+          <label>
+            {tl('Year')}{' '}
+            <input class="box num" type="number" min="2000" max="2100" value={year()} onInput={(e) => setYear(Math.max(2000, Math.min(2100, Number(e.currentTarget.value) || nowYear)))} />
+          </label>
+          <label>
+            {tl('Cost basis')}{' '}
+            <select class="box" value={method()} onChange={(e) => setMethod(e.currentTarget.value as TaxMethod)}>
+              <option value="fifo">{tl('FIFO')}</option>
+              <option value="lifo">{tl('LIFO')}</option>
+              <option value="average">{tl('Average cost')}</option>
+            </select>
+          </label>
+          <label class="set-check">
+            <input
+              type="checkbox"
+              checked={includePaper()}
+              onChange={(e) => {
+                setIncludePaper(e.currentTarget.checked);
+                if (e.currentTarget.checked) void loadPaper();
+              }}
+            />{' '}
+            {tl('Include paper trades')}
+          </label>
+        </div>
+        <Show when={includePaper() && paperState() === 'loading'}>
+          <p class="dim">{tl('Reading paper trades…')}</p>
+        </Show>
+        <Show when={includePaper() && paperState() === 'error'}>
+          <p class="dim warn">{tl('Paper trades could not be read.')}</p>
+        </Show>
+        <Show when={rows().length} fallback={<p class="empty">{tl('No closed trades in this year.')}</p>}>
+          <table class="jx-table num pf-table">
+            <thead>
+              <tr>
+                <th>{tl('Asset')}</th>
+                <th>{tl('Closed')}</th>
+                <th>{tl('Quantity')}</th>
+                <th>{tl('Proceeds')}</th>
+                <th>{tl('Cost basis')}</th>
+                <th>{tl('Fees')}</th>
+                <th>{tl('Funding')}</th>
+                <th>{tl('Gain/loss')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <For each={rows().slice(0, 100)}>
+                {(r) => (
+                  <tr>
+                    <td>
+                      {r.asset}
+                      <Show when={r.source === 'paper'}>
+                        <span class="dim"> · {tl('paper')}</span>
+                      </Show>
+                    </td>
+                    <td>{new Date(r.closedAt).toISOString().slice(0, 10)}</td>
+                    <td>{Number(r.quantity.toFixed(8))}</td>
+                    <td>{n(r.proceeds)}</td>
+                    <td>{n(r.costBasis)}</td>
+                    <td>{n(r.fees)}</td>
+                    <td>{n(r.funding)}</td>
+                    <td classList={{ bull: r.gain > 0, bear: r.gain < 0 }}>{n(r.gain)}</td>
+                  </tr>
+                )}
+              </For>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="3">{tlf('Total: {0} rows', rows().length)}</td>
+                <td>{n(total().proceeds)}</td>
+                <td>{n(total().costBasis)}</td>
+                <td>{n(total().fees)}</td>
+                <td>{n(total().funding)}</td>
+                <td classList={{ bull: total().gain > 0, bear: total().gain < 0 }}>{n(total().gain)}</td>
+              </tr>
+            </tfoot>
+          </table>
+          <Show when={rows().length > 100}>
+            <p class="dim">{tlf('The table shows the first 100 rows of {0}. The files hold all of them.', rows().length)}</p>
+          </Show>
+        </Show>
+        <div class="set-actions">
+          <button class="dbtn primary" onClick={() => download(`clover-tax-${year()}-${method()}.csv`, taxCsv(rows(), opts()), 'text/csv;charset=utf-8')}>
+            {tl('Download CSV')}
+          </button>
+          <button class="dbtn" onClick={() => download(`clover-tax-summary-${year()}-${method()}.html`, taxSummaryHtml(rows(), opts()), 'text/html;charset=utf-8')}>
+            {tl('Printable summary')}
+          </button>
+          <span class="grow" />
+          <button class="dbtn" onClick={props.onClose}>
+            {tl('Close')}
+          </button>
+        </div>
+      </div>
+    </Dialog>
   );
 }

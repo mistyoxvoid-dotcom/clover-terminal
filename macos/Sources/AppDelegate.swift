@@ -621,11 +621,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         decisionHandler(.cancel)
     }
 
+    // MODIFIED by Clover Terminal: a link that asks for a new tab
+    // (target="_blank") opens in the default browser, local pages too. The
+    // old code loaded a local page into this web view, which replaced the
+    // whole app with it; the app has no Back button, so the workspace was
+    // gone until a reload. The local server answers on 127.0.0.1, so the
+    // browser can open the page.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard let url = navigationAction.request.url else { return nil }
-        if isLocal(url) {
-            webView.load(navigationAction.request)
-        } else {
+        // window.open('', '_blank') asks with about:blank first and sets the
+        // address itself afterwards. There is nothing to open yet: answer
+        // null, and the page falls back to a normal navigation, which the
+        // policy above sends to the browser.
+        if url.scheme?.lowercased() == "about" { return nil }
+        if let scheme = url.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme) {
             NSWorkspace.shared.open(url)
         }
         return nil

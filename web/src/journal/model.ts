@@ -5,6 +5,7 @@
  * the server keeps: every long or short position drawn on a chart, and those
  * added by hand. Price decides how each went until a status is set by hand.
  */
+import { runTo } from './legs';
 import { ApiError, isSignedOut, json } from '../lib/api';
 import { authHeaders, SIGNED_OUT, startOver } from '../lib/owner';
 import { read } from '../lib/read';
@@ -181,8 +182,16 @@ export function rMultiple(t: Trade): number | null {
   return p === null || !(t.risk > 0) ? null : p / t.risk;
 }
 
-/** The reward the plan aims for over what it risks. */
-export const plannedRR = (t: Trade): number => Math.abs(t.target - t.entry) / Math.abs(t.entry - t.stop);
+/** The reward the plan aims for over what it risks, the legs on the way filled:
+ *  the same gain over loss the add-a-trade form shows, so a cut or an add reads
+ *  alike in both places. */
+export const plannedRR = (t: Trade): number => {
+  const dir = t.side === 'long' ? 1 : -1;
+  const legs = t.legs.map((l) => ({ kind: l.kind, price: l.price, percent: l.share * 100 }));
+  const loss = -runTo(t.entry, t.stop, t.qty, legs, dir);
+  const gain = runTo(t.entry, t.target, t.qty, legs, dir);
+  return loss > 0 ? Math.max(0, gain) / loss : 0;
+};
 
 /**
  * What a close by hand comes to before it is saved, as bins/server journal will

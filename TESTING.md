@@ -1,7 +1,7 @@
 <!-- Copyright © 2026 Clover Terminal contributors. AGPL-3.0-or-later. -->
 # Testing Clover Terminal
 
-This repository is **Clover Terminal**: a rebranded build of the Tradoor Terminal code base (AGPL-3.0) with a native macOS app, extra features, and many bug fixes. This branch is 94 commits ahead of `tradoor-terminal/tradoor` `main`.
+This repository is **Clover Terminal**: a rebranded build of the Tradoor Terminal code base (AGPL-3.0) with a native macOS app, extra features, and many bug fixes. This branch is 95 commits ahead of `tradoor-terminal/tradoor` `main`.
 
 **This is a testing build, not a release.** Read [Status and limits](#status-and-limits) before you file a bug.
 

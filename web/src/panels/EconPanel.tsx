@@ -104,7 +104,13 @@ export function EconPanel(props: { panel: EconPanelState }) {
       const next = [...local(), ...parsed.events.map((e) => newLocalEvent(e))];
       saveLocalEvents(next);
       setLocal(localEvents());
-      toast({ tone: 'info', title: tlf('Imported {0} events', parsed.events.length), body: parsed.skipped ? tlf('{0} rows skipped', parsed.skipped) : undefined });
+      const count = parsed.events.length;
+      const skipped = parsed.skipped;
+      toast({
+        tone: 'info',
+        title: count === 1 ? tl('Imported 1 event') : tlf('Imported {0} events', count),
+        body: skipped === 0 ? undefined : skipped === 1 ? tl('1 row skipped') : tlf('{0} rows skipped', skipped),
+      });
     } catch (e) {
       toast({ tone: 'warn', title: tl('Calendar file not imported'), body: errorText(e) }, 12000);
     }

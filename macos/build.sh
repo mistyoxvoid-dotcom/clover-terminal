@@ -199,10 +199,10 @@ step "Update archive and signed appcast"
 # key is in the Keychain.
 UPDATE_DIR="dist/updates"
 mkdir -p "$UPDATE_DIR"
-UPDATE_ZIP="$UPDATE_DIR/Clover Terminal-$VERSION.zip"
+UPDATE_ZIP="$UPDATE_DIR/Clover-Terminal-$VERSION.zip"
 rm -f "$UPDATE_ZIP"
 ditto -c -k --keepParent "$APP" "$UPDATE_ZIP"
-UPDATE_URL="https://github.com/mistyoxvoid-dotcom/clover-terminal/releases/download/v$VERSION/Clover%20Terminal-$VERSION.zip"
+UPDATE_URL="https://github.com/mistyoxvoid-dotcom/clover-terminal/releases/download/v$VERSION/Clover-Terminal-$VERSION.zip"
 # Tools sit beside the framework in the vendored distribution; the
 # versioned layout keeps a copy inside Versions/B as well.
 SPARKLE_SIGN=""
@@ -324,6 +324,12 @@ else
     python3 macos/release-check.py "$APP" || exit 1
   fi
 fi
+
+# Release asset names cannot hold spaces (GitHub turns them into dots), so a
+# hyphenated copy of the disk image is what goes on the release. The appcast
+# and the update zip already use hyphenated names.
+cp "$DMG" "$UPDATE_DIR/Clover-Terminal-$VERSION.dmg"
+printf 'Release asset: %s\n' "$UPDATE_DIR/Clover-Terminal-$VERSION.dmg"
 
 printf '\nBuilt %s\n' "$APP"
 printf 'Built %s\n' "$DMG"

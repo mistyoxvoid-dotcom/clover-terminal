@@ -15,7 +15,7 @@ If either URL changes, change all four places and keep them in step:
    `Contents/Resources/SOURCE.txt` by `macos/build.sh`).
 3. **Sparkle feed** — `macos/Info.plist`, key `SUFeedURL`.
 4. **Update appcast** — `dist/updates/appcast.xml` written by `macos/build.sh`:
-   its enclosure points at `releases/download/v<version>/Clover%20Terminal-<version>.zip`
+   its enclosure points at `releases/download/v<version>/Clover-Terminal-<version>.zip`
    and its release notes link at `releases/tag/v<version>`. Rebuild after changing
    Info.plist.
 
@@ -28,12 +28,16 @@ build if it fails.
 ## Publishing a release
 
 1. Build: `CLOVER_RELEASE=1 ./macos/build.sh` (ad-hoc signed unless
-   `CODESIGN_IDENTITY` is set). It writes `dist/macos/Clover Terminal-<version>.dmg`,
-   `dist/updates/Clover Terminal-<version>.zip` and `dist/updates/appcast.xml`.
+   `CODESIGN_IDENTITY` is set). It writes `dist/macos/Clover Terminal.app` and
+   `dist/macos/Clover Terminal.dmg`, plus release-ready copies in `dist/updates/`:
+   `Clover-Terminal-<version>.dmg`, `Clover-Terminal-<version>.zip` and
+   `appcast.xml`.
 2. Commit and push `main`, then create a GitHub release whose tag is `v<version>`
-   (the version in `Cargo.toml`, here `0.14.1`) and upload three assets:
-   the `.dmg`, the `.zip` and `appcast.xml`. The feed and the enclosure are
-   fetched from that tag; a different tag name breaks both.
+   (the version in `Cargo.toml`, here `0.14.1`) and upload three assets with
+   these hyphenated names (GitHub turns spaces in uploaded names into dots and
+   the links break): `Clover-Terminal-<version>.dmg`,
+   `Clover-Terminal-<version>.zip` and `appcast.xml`. The feed and the enclosure
+   are fetched from that tag; a different tag name breaks both.
 3. Existing installs see the update on **Check for Updates…** only when the
    new build is signed with the same identity (a Developer ID). An ad-hoc
    build is only spread by a fresh download of the new `.dmg`.

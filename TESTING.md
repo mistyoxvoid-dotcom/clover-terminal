@@ -7,7 +7,7 @@ This repository is **Clover Terminal**: a rebranded build of the Tradoor Termina
 
 ## Download and install on your Mac
 
-1. Open the [latest release](https://github.com/mistyoxvoid-dotcom/clover-terminal/releases/latest) and download **`Clover Terminal-0.14.1.dmg`**.
+1. Open the [latest release](https://github.com/mistyoxvoid-dotcom/clover-terminal/releases/latest) and download **`Clover-Terminal-0.14.1.dmg`**.
 2. Open the disk image and drag **Clover Terminal** into **Applications**.
 3. Open Clover Terminal. The app brings its own database and server and needs nothing else installed.
 4. **First open on another Mac:** the app is not notarized by Apple yet (no Developer ID on this build), so macOS blocks it once. Do one of these:

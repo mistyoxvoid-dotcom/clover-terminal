@@ -1899,7 +1899,7 @@ table.venues tr.off td { color: var(--dim); }
 textarea.jr-in { resize: vertical; line-height: 1.5; }
 .jr-scrim { position: absolute; inset: 0; z-index: 21; background: color-mix(in oklab, var(--bg) 55%, transparent); }
 .jr-drawer { position: absolute; top: 0; right: 0; bottom: 0; z-index: 22; display: flex; flex-direction: column; width: 460px; max-width: 100%; border-left: 1px solid var(--border); background: var(--surface); }
-.jr-drawer-body { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 12px; overflow-y: auto; font-size: .6875rem; }
+.jr-drawer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 12px; overflow-y: auto; font-size: .6875rem; }
 .jr-fills { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 6px 8px; list-style: none; border: 1px solid var(--border); background: var(--surface-2); }
 .jr-fills li { display: grid; grid-template-columns: 68px minmax(0, 1fr) auto auto 64px; gap: 8px; }
 .jr-fills li > :last-child { text-align: right; }

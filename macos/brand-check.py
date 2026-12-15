@@ -4,7 +4,8 @@
 It reads every page, script and style sheet in the bundle's web folder, the
 Info.plist, and the text inside the universal binaries: the app and its helper
 programs. It fails when "tradoor" appears anywhere but in an internal name
-listed below, or in the About credit.
+listed below, or in the About credit. It also fails on any hostname
+that contains "tradoor", even inside an allowed credit.
 
     macos/brand-check.py "dist/macos/Clover Terminal.app"
 """
@@ -87,6 +88,10 @@ SOURCE_PATH = re.compile(r"/tradoor/(bins|crates|libs|web|scripts|target)/")
 
 TEXT = (".js", ".mjs", ".html", ".css", ".json", ".svg", ".txt", ".webmanifest", ".wasm")
 
+# MODIFIED by Clover Terminal: any hostname that contains the old name fails, in text and in binaries,
+# even in a credit line or an identifier list.
+HOST = re.compile(r"(?i)\b(?:https?://)?((?:[a-z0-9-]+\.)+(?:com|net|org|io|xyz|dev|app|ai|co|me|tv|so|gg|to|sh|info|site|online))\b")
+
 
 WORD = re.compile(r"(?<![A-Za-z0-9_])tradoor(?![A-Za-z0-9_])", re.IGNORECASE)
 
@@ -96,6 +101,13 @@ def scan_text(text: str, where: str, problems: list[str], extra=(), words_only=F
         if "tradoor" not in line.lower():
             continue
         raw = line.strip()
+        bad_host = False
+        for m in HOST.finditer(raw):
+            if "tradoor" in m.group(1).lower():
+                problems.append(f"{where}:{number}: hostname {m.group(1)}: {raw[:120]}")
+                bad_host = True
+        if bad_host:
+            continue
         for credit in CREDITS:
             line = line.replace(credit, " ")
         for embedded, _ in EMBEDDED:

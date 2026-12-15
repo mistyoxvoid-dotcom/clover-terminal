@@ -95,7 +95,7 @@ impl Push {
         };
         let key = signature::EcdsaKeyPair::from_pkcs8(&signature::ECDSA_P256_SHA256_FIXED_SIGNING, &pkcs8, &rng).map_err(|e| anyhow::anyhow!("reading the push key: {e}"))?;
         let public = B64.encode(signature::KeyPair::public_key(&key).as_ref());
-        let subject = site.filter(|s| s.starts_with("https://")).unwrap_or("https://tradoorterminal.com").trim_end_matches('/').to_string();
+        let subject = site.filter(|s| s.starts_with("https://")).unwrap_or("mailto:clover-terminal@localhost").trim_end_matches('/').to_string();
         let http = reqwest::Client::builder().dns_resolver(doh.resolver()).timeout(Duration::from_secs(15)).build()?;
         let (out, rx) = mpsc::channel(QUEUE);
         let push = Arc::new(Self { http, pool, key, public, subject, rng, out });

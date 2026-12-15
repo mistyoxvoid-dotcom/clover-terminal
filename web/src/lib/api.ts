@@ -801,6 +801,9 @@ export const api = {
   econ: (fresh = false) => json<{ events: EconEvent[]; pending: number; enabled?: boolean; unavailable?: boolean }>(fresh ? '/api/econ?fresh=1' : '/api/econ'),
   econSettings: () => json<{ enabled: boolean }>('/api/econ/settings'),
   setEconSettings: (enabled: boolean) => json<{ enabled: boolean }>('/api/econ/settings', { method: 'PUT', body: { enabled } }),
+  // MODIFIED by Clover Terminal: DNS-over-HTTPS setting for exchange lookups.
+  networkDoh: () => json<{ enabled: boolean }>('/api/network/doh'),
+  setNetworkDoh: (enabled: boolean) => json<{ enabled: boolean }>('/api/network/doh', { method: 'PUT', body: { enabled } }),
   // MODIFIED by Clover Terminal (feature 1): local backups and restore.
   backup: {
     list: () => json<BackupList>('/api/backups'),

@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -67,17 +68,24 @@ pub fn is_exchange_host(host: &str) -> bool {
 pub struct Doh {
     http: reqwest::Client,
     cache: Mutex<HashMap<String, (Vec<IpAddr>, Instant)>>,
+    /// MODIFIED by Clover Terminal: DNS-over-HTTPS for exchange names, on by default; a setting turns it off.
+    enabled: AtomicBool,
 }
 
 impl Doh {
     pub fn new() -> anyhow::Result<Arc<Self>> {
         let http = reqwest::Client::builder().timeout(Duration::from_secs(5)).build()?;
-        Ok(Arc::new(Self { http, cache: Mutex::new(HashMap::new()) }))
+        Ok(Arc::new(Self { http, cache: Mutex::new(HashMap::new()), enabled: AtomicBool::new(true) }))
     }
 
-    /// `host`'s addresses: over HTTPS for an exchange, from the system otherwise.
+    /// MODIFIED by Clover Terminal: turn the HTTPS lookups on or off.
+    pub fn set_enabled(&self, on: bool) {
+        self.enabled.store(on, Ordering::Relaxed);
+    }
+
+    /// `host`'s addresses: over HTTPS for an exchange when enabled, from the system otherwise.
     pub async fn lookup(&self, host: &str) -> Result<Vec<IpAddr>, String> {
-        if host.parse::<IpAddr>().is_ok() || !is_exchange_host(host) {
+        if host.parse::<IpAddr>().is_ok() || !is_exchange_host(host) || !self.enabled.load(Ordering::Relaxed) {
             return system(host).await;
         }
         if let Some(ips) = self.cache.lock().ok().and_then(|c| c.get(host).filter(|(_, until)| *until > Instant::now()).map(|(ips, _)| ips.clone())) {
@@ -222,5 +230,49 @@ mod tests {
         assert!(is_exchange_host("fapi.binance.com") && is_exchange_host("data-api.binance.vision") && is_exchange_host("stream.bybit.com") && is_exchange_host("bybit.com"));
         assert!(!is_exchange_host("notbinance.com"), "a suffix must be a whole label");
         assert!(!is_exchange_host("github.com") && !is_exchange_host("localhost"));
+    }
+}
+
+/// MODIFIED by Clover Terminal: the DoH choice, saved in app_setting; default on.
+pub async fn load_enabled(pool: &deadpool_postgres::Pool) -> bool {
+    let Ok(client) = pool.get().await else { return true };
+    match client.query_opt("SELECT value FROM app_setting WHERE key = 'doh_enabled'", &[]).await {
+        Ok(Some(row)) => row.get::<_, String>(0) != "0",
+        _ => true,
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct Enabled {
+    enabled: bool,
+}
+
+pub async fn settings(axum::extract::State(state): axum::extract::State<crate::api::AppState>) -> axum::Json<Value> {
+    axum::Json(serde_json::json!({ "enabled": state.doh.enabled.load(Ordering::Relaxed) }))
+}
+
+pub async fn set_settings(axum::extract::State(state): axum::extract::State<crate::api::AppState>, axum::Json(body): axum::Json<Enabled>) -> Result<axum::Json<Value>, (axum::http::StatusCode, axum::Json<Value>)> {
+    let pool = state.pool.clone();
+    let flag = if body.enabled { "1" } else { "0" };
+    let saved: Result<(), anyhow::Error> = async {
+        let client = pool.get().await?;
+        client
+            .execute(
+                "INSERT INTO app_setting (key, value, updated_at) VALUES ('doh_enabled', $1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at",
+                &[&flag, &(tradoor_store::now_ms())],
+            )
+            .await?;
+        Ok(())
+    }
+    .await;
+    match saved {
+        Ok(()) => {
+            state.doh.set_enabled(body.enabled);
+            Ok(axum::Json(serde_json::json!({ "enabled": body.enabled })))
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "saving the DNS-over-HTTPS setting");
+            Err((axum::http::StatusCode::INTERNAL_SERVER_ERROR, axum::Json(serde_json::json!({ "error": "the setting could not be saved" }))))
+        }
     }
 }

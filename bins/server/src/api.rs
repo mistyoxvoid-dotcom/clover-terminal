@@ -63,6 +63,8 @@ pub struct AppState {
     pub sessions: Arc<session::Sessions>,
     /// The US economic calendar, read in the background.
     pub econ: Arc<econ::Calendar>,
+    /// MODIFIED by Clover Terminal: name lookups, DNS-over-HTTPS for exchanges when on.
+    pub doh: Arc<crate::dns::Doh>,
     /// Local mode's account and password; absent on a public server.
     pub local: Option<Arc<crate::local::Local>>,
 }
@@ -184,11 +186,14 @@ pub fn router(state: AppState, data_dir: PathBuf, web_dir: Option<PathBuf>) -> R
         .route("/econ", get(econ::calendar))
         // MODIFIED by Clover Terminal (feature 4): opt-in online calendar setting.
         .route("/econ/settings", get(econ::settings).put(econ::set_settings))
+        // MODIFIED by Clover Terminal: DNS-over-HTTPS setting for exchange lookups.
+        .route("/network/doh", get(crate::dns::settings).put(crate::dns::set_settings))
         // MODIFIED by Clover Terminal (feature 1): local backups and restore.
         .route("/backups", get(crate::backup::list).post(crate::backup::create))
         .route("/backups/restore", axum::routing::post(crate::backup::restore))
         .route("/backups/restore-file", axum::routing::post(crate::backup::restore_file))
         .route("/backups/config", axum::routing::put(crate::backup::config_set))
+        .route("/backups/local", axum::routing::post(crate::backup::local_snapshot))
         .route("/backups/{name}", delete(crate::backup::remove))
         .route("/flow", get(flow::state))
         .route("/flow/minutes", get(flow::minutes))

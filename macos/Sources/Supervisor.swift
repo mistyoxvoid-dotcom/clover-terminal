@@ -40,7 +40,12 @@ final class Supervisor {
         }
         let fm = FileManager.default
         resources = res
-        support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("tradoor", isDirectory: true)
+        // MODIFIED by Clover Terminal: CLOVER_DATA_DIR points a test run at a throwaway data folder.
+        if let override = ProcessInfo.processInfo.environment["CLOVER_DATA_DIR"], !override.isEmpty {
+            support = URL(fileURLWithPath: override, isDirectory: true)
+        } else {
+            support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("tradoor", isDirectory: true)
+        }
         dataDir = support.appendingPathComponent("data", isDirectory: true)
         pgDir = support.appendingPathComponent("postgres", isDirectory: true)
         logURL = support.appendingPathComponent("tradoor.log")
@@ -122,6 +127,11 @@ final class Supervisor {
         pgBin = pgBinURL
         serverPort = Supervisor.freePort(preferring: 8080) ?? 8080
         pgPort = Supervisor.freePort(preferring: 5438) ?? Supervisor.freePort(preferring: 5433) ?? 5432
+        // MODIFIED by Clover Terminal: never let the database take the server's port
+        // when both preferred ports are busy (for example a second test instance).
+        if pgPort == serverPort {
+            pgPort = Supervisor.freePort(preferring: serverPort + 1) ?? (serverPort + 1)
+        }
         log("server port \(serverPort), database port \(pgPort), \(webDir.path)")
     }
 

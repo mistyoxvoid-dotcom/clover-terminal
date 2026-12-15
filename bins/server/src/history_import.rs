@@ -3,7 +3,7 @@
 //! it goes, hourly for its last 2000 hours. Two steps:
 //!
 //! 1. `import-history fetch --coins BTC,ETH --out DIR` with the key in
-//!    `TRADOOR_HISTORY_KEY`: writes the history as metric files under DIR, and
+//!    `CLOVER_HISTORY_KEY`: writes the history as metric files under DIR, and
 //!    prints how it compares with what the live server recorded where both have it.
 //! 2. `import-history merge DIR` on the server: adds those files under what the
 //!    server keeps, never over a recorded row.
@@ -21,8 +21,6 @@ use crate::archive::{Archive, Kind, DAY, FUNDING, HOUR, LIQUIDATIONS, LONG_SHORT
 use crate::open_interest::{Coin, OiVenue};
 
 const API: &str = "https://api.coinalyze.net/v1";
-/// The live server, to compare the import with what it recorded.
-const LIVE: &str = "https://tradoorterminal.com/api";
 /// Daily history from here; the API answers from wherever it begins.
 const EPOCH_S: i64 = 1_451_606_400; // 2016-01-01
 const HOURS_KEPT: i64 = 2000;
@@ -173,7 +171,7 @@ async fn binance_closes(http: &reqwest::Client, name: &str, step: i64, from: i64
 const FUNDING_VENUES: [OiVenue; 5] = [OiVenue::BinanceUsdt, OiVenue::BybitUsdt, OiVenue::OkxUsdt, OiVenue::Deribit, OiVenue::Hyperliquid];
 
 pub async fn fetch(coins: &[String], out: &Path) -> anyhow::Result<()> {
-    let key = std::env::var("TRADOOR_HISTORY_KEY").context("put the API key in TRADOOR_HISTORY_KEY")?;
+    let key = std::env::var("CLOVER_HISTORY_KEY").context("put your Coinalyze API key in CLOVER_HISTORY_KEY")?;
     let mut api = Client { http: reqwest::Client::builder().timeout(Duration::from_secs(60)).build()?, key, calls: Vec::new() };
     let exchanges = api.get("/exchanges", 1).await?;
     let all = api.get("/future-markets", 1).await?;
@@ -276,7 +274,6 @@ pub async fn fetch(coins: &[String], out: &Path) -> anyhow::Result<()> {
             keep(&staging, &LONG_SHORT, name, step, rows)?;
             println!("{interval}: done");
         }
-        compare(&live, &staging, name).await;
     }
     println!("\nWritten under {}. Next, on the server: import-history merge with that folder.", out.display());
     Ok(())
@@ -297,60 +294,6 @@ fn keep(staging: &Archive, kind: &Kind, coin: &str, step: i64, rows: HashMap<i64
 
 fn day(ms: i64) -> String {
     crate::archive::period(crate::archive::MINUTE, ms).0
-}
-
-/// The import beside what the live server recorded over the last days: the
-/// median of import / recorded, per kind, which should be near 1.
-async fn compare(live: &reqwest::Client, staging: &Archive, coin: &str) {
-    let to = crate::liquidations::now_ms();
-    let from = to - 10 * DAY;
-    let from = from - from.rem_euclid(HOUR);
-    let mut lines = Vec::new();
-    let read = |kind: &Kind| staging.read(kind, coin, from, to, HOUR);
-    let get = |path: String| {
-        let live = live.clone();
-        async move { serde_json::from_str::<Value>(&live.get(format!("{LIVE}{path}")).send_limited().await.ok()?.text().await.ok()?).ok() }
-    };
-    let ratio = |mine: Vec<(i64, f64)>, theirs: Vec<(i64, f64)>| -> String {
-        let at: HashMap<i64, f64> = theirs.into_iter().collect();
-        let mut r: Vec<f64> = mine.iter().filter_map(|(t, v)| at.get(t).filter(|x| x.abs() > 1e-12).map(|x| v / x)).filter(|r| r.is_finite()).collect();
-        if r.is_empty() {
-            return "no overlap".into();
-        }
-        r.sort_by(|a, b| a.total_cmp(b));
-        format!("median {:.3} over {} hours", r[r.len() / 2], r.len())
-    };
-    let col = |v: &Value, k: &str| -> Vec<(i64, f64)> { v["time"].as_array().into_iter().flatten().zip(v[k].as_array().into_iter().flatten()).filter_map(|(t, x)| Some((t.as_i64()?, x.as_f64()?))).collect() };
-
-    for venue in OiVenue::ALL {
-        let c = OiVenue::ALL.iter().position(|v| *v == venue).unwrap_or(0);
-        let mine: Vec<(i64, f64)> = read(&OPEN_INTEREST).iter().filter(|r| r.1 == HOUR).filter_map(|r| r.2[c].is_finite().then_some((r.0, r.2[c]))).collect();
-        if mine.is_empty() {
-            continue;
-        }
-        if let Some(v) = get(format!("/open-interest?coin={coin}&step={HOUR}&from={from}&venues={}", venue.id())).await {
-            lines.push(format!("open interest {}: {}", venue.id(), ratio(mine, col(&v, "close"))));
-        }
-    }
-    let funding: Vec<(i64, f64)> = read(&FUNDING).iter().filter(|r| r.1 == HOUR).map(|r| (r.0, r.2[0])).collect();
-    if let Some(v) = get(format!("/funding?coin={coin}&step={HOUR}&from={from}")).await {
-        lines.push(format!("funding: {}", ratio(funding, col(&v, "mean"))));
-    }
-    let liq: Vec<(i64, f64)> = read(&LIQUIDATIONS).iter().filter(|r| r.1 == HOUR).map(|r| (r.0, r.2[2] + r.2[3])).collect();
-    if let Some(v) = get(format!("/liquidation-history?coin={coin}&step={HOUR}&from={from}")).await {
-        let theirs: Vec<(i64, f64)> = col(&v, "longUsd").into_iter().zip(col(&v, "shortUsd")).map(|((t, l), (_, s))| (t, l + s)).collect();
-        lines.push(format!("liquidations usd: {}", ratio(liq, theirs)));
-    }
-    for (c, ex) in ["binance", "bybit", "okx"].iter().enumerate() {
-        let mine: Vec<(i64, f64)> = read(&LONG_SHORT).iter().filter(|r| r.1 == HOUR).filter_map(|r| r.2[c].is_finite().then_some((r.0, r.2[c]))).collect();
-        if let Some(v) = get(format!("/long-short?coin={coin}&step={HOUR}&from={from}")).await {
-            lines.push(format!("long/short {ex}: {}", ratio(mine, col(&v, ex))));
-        }
-    }
-    println!("compared with the live server, last 10 days:");
-    for l in lines {
-        println!("  {l}");
-    }
 }
 
 /// The fetched files added under what this server keeps, never over a kept row.

@@ -262,6 +262,9 @@ async fn main() -> anyhow::Result<()> {
             // Background work has connections of its own, so a burst of readers and a
             // recorder's writes never wait on each other; its queries may run long.
             let work = self::pool(&database_url, WORK_CONNECTIONS, None)?;
+            // MODIFIED by Clover Terminal: load the DNS-over-HTTPS setting (default on).
+            let doh_on = dns::load_enabled(&work).await;
+            doh.set_enabled(doh_on);
             let open_interest = if coins.is_empty() { None } else { Some(open_interest::Recorder::start(work.clone(), coins, &doh).await?) };
             let funding = match &open_interest {
                 Some(oi) => Some(funding::Recorder::start(work.clone(), oi.clone(), &doh)?),
@@ -353,6 +356,7 @@ async fn main() -> anyhow::Result<()> {
                 presence,
                 data: DataDir::new(&cli.data_dir),
                 catalog,
+                doh: doh.clone(),
                 relay: relay::Relay::new(doh)?,
                 limits: Arc::new(limits::Limits::default()),
                 indices,

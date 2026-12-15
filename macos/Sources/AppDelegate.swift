@@ -105,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         wireMenuBar()
         menuBar.install()
         updateDockBadge()
+        updater.beforeInstall = { [weak self] in self?.snapshotLocal("before update") }
         updater.start()
         wireHotkey()
         napGuard.start()
@@ -372,6 +373,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         // window was never hidden by the hotkey). Stop the server once
         // and end the app.
         quitRequested = true
+        // MODIFIED by Clover Terminal (feature 1): one snapshot a day when quitting.
+        snapshotLocal("quit")
         napGuard.releaseAll()
         stopSupervisorForQuit()
         return .terminateNow
@@ -494,7 +497,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.isReleasedWhenClosed = false
 
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        // MODIFIED by Clover Terminal: a throwaway web profile for test runs.
+        if ProcessInfo.processInfo.environment["CLOVER_EPHEMERAL_WEB"] == "1" {
+            configuration.websiteDataStore = .nonPersistent()
+        } else {
+            configuration.websiteDataStore = .default()
+        }
         configuration.userContentController.add(notifier, name: "cloverAlerts")
         // MODIFIED by Clover Terminal (feature 3): results of clover:// actions.
         configuration.userContentController.add(self, name: "cloverNative")
@@ -1023,7 +1031,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         add("")
         add("Original work: Tradoor Terminal", small, bold: true)
         add("Copyright its authors: rsalianto and the Tradoor contributors.", small)
-        add("github.com/tradoor-terminal/tradoor", small)
         add("GNU Affero General Public License, version 3.", small)
         add("")
         add("Clover Terminal changes: this app's name, icon,", small)
@@ -1148,7 +1155,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     // MODIFIED by Clover Terminal (feature 4): Sparkle entry point.
     @objc private func checkForUpdates(_ sender: Any?) {
+        // MODIFIED by Clover Terminal (feature 1): save a backup before an app update.
+        snapshotLocal("before update")
         updater.checkForUpdates()
+    }
+
+    /// MODIFIED by Clover Terminal (feature 1): ask the local server for a snapshot
+    /// (quit, once a day; before an app update). Loopback only, with the page's Origin.
+    private func snapshotLocal(_ reason: String) {
+        guard let base = supervisor?.baseURL else { return }
+        var req = URLRequest(url: base.appendingPathComponent("api/backups/local"))
+        req.httpMethod = "POST"
+        req.timeoutInterval = 8
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("http://127.0.0.1:\(base.port ?? 8080)", forHTTPHeaderField: "Origin")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["reason": reason])
+        let sem = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: req) { _, _, _ in sem.signal() }.resume()
+        if sem.wait(timeout: .now() + 8) == .timedOut {
+            NSLog("Clover backup snapshot \(reason) timed out")
+        }
     }
 
     // MARK: - Chart screenshot (feature 8)

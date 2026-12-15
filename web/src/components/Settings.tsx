@@ -1,6 +1,6 @@
 /* MODIFIED by Clover Terminal: rebranded; behaviour unchanged. */
 import { setSettingsSection, settingsSection, setSmoothZoom, smoothZoom } from '../app/ui';
-import { createSignal, For, type JSX, lazy, onCleanup, Show } from 'solid-js';
+import { createSignal, For, type JSX, lazy, onCleanup, onMount, Show } from 'solid-js';
 import { api, type DiscordStatus, errorText, json, type PushStatus, type TelegramStatus } from '../lib/api';
 import { OWNER_PATTERN, ownerId, session, switchOwner } from '../lib/owner';
 import { ALL_EXCHANGES, ExchangeLogo } from '../lib/exchanges';
@@ -23,6 +23,9 @@ import { liquidationShape, PER_SECOND, SOUND_IDS, SOUND_MIN_USD, tradeShape, typ
 import { setSoundPrefs, soundPrefs } from '../lib/sound-prefs';
 import { playSound, SOUND_NAMES } from '../lib/sounds';
 import { pointerDrag } from '../lib/drag';
+import { toast } from '../lib/toasts';
+import { snapshotBefore } from '../lib/backup';
+import type { BackupList, BackupMeta } from '../lib/api';
 
 function Swatch(props: { name: string; label: string; fallback: string }) {
   const value = () => doc.theme[props.name] ?? props.fallback;
@@ -1367,8 +1370,9 @@ function AdvancedSection(props: { onClose(): void }) {
           <span class="grow dim">{tl('Replace this workspace\'s panels and layout with the default. Drawings and alerts stay.')}</span>
           <button
             class="btn danger"
-            onClick={() => {
-              if (!confirm('Replace this workspace with the default layout?')) return;
+            onClick={async () => {
+              if (!confirm('Replace this workspace with the default layout? A backup is saved first.')) return;
+              await snapshotBefore('before reset workspace');
               resetWorkspace();
               props.onClose();
             }}
@@ -1428,6 +1432,7 @@ const SECTIONS: { id: string; label: string; icon: IconName; short?: string }[] 
   { id: 'general', label: 'General', icon: 'settings' },
   { id: 'themes', label: 'Themes', icon: 'droplet' },
   { id: 'layouts', label: 'Layouts', icon: 'layout' },
+  { id: 'backups', label: 'Backups', icon: 'layers' },
   { id: 'advanced', label: 'Advanced', icon: 'command' },
 ];
 /** The section open last, for the next time Settings opens. */
@@ -1497,6 +1502,9 @@ export function Settings(props: { onClose(): void }) {
             </For>
           </nav>
           <div class="set-body">
+            <Show when={section() === 'backups'}>
+              <BackupsSection />
+            </Show>
             <Show when={section() === 'account'}>
               <AccountSection />
             </Show>
@@ -1523,6 +1531,118 @@ export function Settings(props: { onClose(): void }) {
             </Show>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** MODIFIED by Clover Terminal (feature 1): local backups and restore, in the Settings style. */
+function BackupsSection() {
+  const [list, setList] = createSignal<BackupList | null>(null);
+  const [includeMarket, setIncludeMarket] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+  const load = async () => {
+    try {
+      setList(await api.backup.list());
+      setError(null);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  onMount(() => void load());
+  const kb = (n: number) => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  const run = async (fn: () => Promise<unknown>, done?: string, reload = false) => {
+    setBusy(true);
+    try {
+      await fn();
+      await load();
+      if (done) toast({ tone: 'info', title: done }, 8000);
+      if (reload) setTimeout(() => window.location.reload(), 900);
+    } catch (e) {
+      toast({ tone: 'warn', title: tl('Backup failed'), body: errorText(e) }, 12000);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const backupNow = () => run(() => api.backup.create({ reason: 'manual', includeMarket: includeMarket() }), tl('Backup saved'));
+  const restore = (b: BackupMeta) => {
+    if (!confirm(tlf('Restore {0}? A safety backup of the current state is saved first.', b.name))) return;
+    void run(() => api.backup.restore(b.name), tl('Restored'), true);
+  };
+  const restoreFile = async (file: File) => {
+    let doc: unknown;
+    try {
+      doc = JSON.parse(await file.text());
+    } catch {
+      toast({ tone: 'warn', title: tl('Backup file refused'), body: tl('The backup file is damaged: it is not valid JSON.') }, 12000);
+      return;
+    }
+    if (!confirm(tl('Restore this backup file? A safety backup of the current state is saved first.'))) return;
+    void run(() => api.backup.upload(doc), tl('Restored'), true);
+  };
+  const showFolder = () => {
+    const w = window as unknown as { webkit?: { messageHandlers?: { cloverNative?: { postMessage(m: unknown): void } } } };
+    w.webkit?.messageHandlers?.cloverNative?.postMessage({ type: 'revealBackups' });
+  };
+  return (
+    <div class="set-pane">
+      <h2>{tl('Backups')}</h2>
+      <p class="lead">
+        {tl('Backups hold your workspace and layouts, drawings, alerts and alert log, journal, Frost Scripts, settings and training data in one .cloverbackup file. Keychain values and the encrypted trading-key vault are never included.')}
+      </p>
+      <Show when={error()}>
+        <div class="empty warn">{error()}</div>
+      </Show>
+      <div class="set-card">
+        <Row label={tl('Back up now')} tip={tl('Saves a snapshot in the Backups folder inside the app data folder')}>
+          <button class="btn" disabled={busy()} onClick={() => void backupNow()}>{tl('Back up now')}</button>
+        </Row>
+        <Row label={tl('Market data')} tip={tlf('Re-fetchable candle and funding history, about {0}', list() ? kb(list()!.marketBytes) : '…')}>
+          <label class="set-check">
+            <input type="checkbox" checked={includeMarket()} onChange={(e) => setIncludeMarket(e.currentTarget.checked)} />
+            <span>{tl('Include market data (optional, about {0})')}</span>
+          </label>
+        </Row>
+        <Row label={tl('Automatic')} tip={tl('One snapshot a day while running, and before destructive actions. Keeps the last {0} and one per day for {1} days.', String(list()?.config.keepLast ?? 10), String(list()?.config.keepDays ?? 14))}>
+          <label class="set-check">
+            <input type="checkbox" checked={list()?.config.auto ?? true} onChange={(e) => void run(() => api.backup.config(e.currentTarget.checked))} />
+            <span>{list()?.config.auto === false ? tl('Off') : tl('On')}</span>
+          </label>
+        </Row>
+        <Row label={tl('Restore from file')} tip={tl('Restore a .cloverbackup copied from elsewhere. Newer formats, newer schemas and damaged files are refused.')}>
+          <div class="set-actions">
+            <label class="btn">
+              {tl('Restore from file…')}
+              <input id="backup-restore-file" type="file" accept=".cloverbackup,application/json" style={{ display: 'none' }} onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) void restoreFile(f); e.currentTarget.value = ''; }} />
+            </label>
+            <button class="btn" onClick={showFolder}>{tl('Show in Finder')}</button>
+          </div>
+        </Row>
+      </div>
+      <div class="set-card">
+        <h3>{tl('Snapshots')}</h3>
+        <Show when={(list()?.backups.length ?? 0) === 0}>
+          <div class="empty">{tl('No backups yet.')}</div>
+        </Show>
+        <For each={list()?.backups ?? []}>
+          {(b) => {
+            const tables = b.included ?? [];
+            const counts = tables.slice(0, 4).map((x) => `${x.table} ${x.rows}`).join(', ');
+            return (
+              <div class="set-row">
+                <span class="grow">
+                  <b>{b.createdAt ? formatDateTime(b.createdAt) : b.name}</b>
+                  <span class="dim"> · {b.reason ?? ''} · {kb(b.size)} · {counts}{tables.length > 4 ? ` +${tables.length - 4}` : ''}{b.includeMarket ? ` · ${tl('with market data')}` : ''}</span>
+                </span>
+                <div class="set-actions">
+                  <button class="btn" disabled={busy()} onClick={() => restore(b)}>{tl('Restore')}</button>
+                  <button class="btn danger" disabled={busy()} onClick={() => { if (confirm(tlf('Delete backup {0}?', b.name))) void run(() => api.backup.remove(b.name)); }}>{tl('Delete')}</button>
+                </div>
+              </div>
+            );
+          }}
+        </For>
       </div>
     </div>
   );

@@ -103,6 +103,19 @@ export async function fundingMarkers(market: string, signal?: AbortSignal): Prom
 
 const hex = ([r, g, b]: [number, number, number, number]): string => `#${[r, g, b].map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('')}`;
 
+/**
+ * MODIFIED by Clover Terminal (feature 4): the fallback funding-label gap
+ * when the caller gives no bar width — roughly 9 labels across the window
+ * (never below one a settlement, enforced by the caller).
+ */
+const barPx = (view?: { from?: number; to?: number }): number => {
+  const span =
+    view && Number.isFinite(view.from) && Number.isFinite(view.to) && (view.to ?? 0) > (view.from ?? 0)
+      ? (view.to ?? 0) - (view.from ?? 0)
+      : 7 * 86_400_000;
+  return span / 9;
+};
+
 const token = (name: string, fallback: string): string => {
   try {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -157,12 +170,43 @@ export async function calendarMarkers(signal?: AbortSignal): Promise<CalendarMar
     .sort((a, b) => a.at - b.at);
 }
 
-/** Locked overlay shapes for the chart: one vertical line per marker, labelled. */
-export function timelineShapes(funding: FundingMarker[], events: CalendarMarker[], atPrice = 1): TimelineShape[] {
+/**
+ * Locked overlay shapes for the chart: one vertical line per marker, labelled.
+ *
+ * MODIFIED by Clover Terminal (feature 4): funding labels thin out instead of
+ * overlapping. The visible window is `view` (first/last millisecond shown);
+ * markers are spaced 8 hours apart, so the width per marker decides how many
+ * labels fit. A label is drawn only when the previous drawn label is at
+ * least `minLabelGapMs` behind it, where the gap is a quarter of the window
+ * divided by a rough label budget — zoomed out, most funding labels are
+ * skipped and every nth readable one (still every 8 hours) is shown; zoomed
+ * in, all of them show. Calendar events are rarer and always labelled. The
+ * lines themselves always draw.
+ */
+export function timelineShapes(
+  funding: FundingMarker[],
+  events: CalendarMarker[],
+  atPrice = 1,
+  view?: { from?: number; to?: number; barMs?: number },
+): TimelineShape[] {
   const out: TimelineShape[] = [];
   if (fundingMarkersOn()) {
+    const span =
+      view && Number.isFinite(view.from) && Number.isFinite(view.to) && (view.to ?? 0) > (view.from ?? 0)
+        ? (view.to ?? 0) - (view.from ?? 0)
+        : 7 * 86_400_000;
+    // Settlements are 8 hours apart. A funding label is about 62 px wide and
+    // needs a few px of clearance, so two drawn labels need roughly 70 px
+    // between them. The caller passes the bar width in ms, so the gap is
+    // 70 bars; with no bar width it falls back to a fixed budget of 9 labels
+    // across the window (never below one a settlement).
+    const barGap = Number.isFinite(view?.barMs) && (view?.barMs ?? 0) > 0 ? (view?.barMs ?? 0) * 70 : barPx(view);
+    const minGap = Math.max(SETTLE, Math.min(barGap, span / 9));
+    let lastLabelAt = -Infinity;
     for (const m of funding) {
-      out.push({ kind: 'vertical', points: [{ time: m.at, price: atPrice }], label: m.label, style: { color: m.color, width: 1, dash: 'dashed', textColor: m.color } });
+      const show = m.at - lastLabelAt >= minGap;
+      if (show) lastLabelAt = m.at;
+      out.push({ kind: 'vertical', points: [{ time: m.at, price: atPrice }], label: show ? m.label : null, style: { color: m.color, width: 1, dash: 'dashed', textColor: m.color } });
     }
   }
   if (calendarMarkersOn()) {

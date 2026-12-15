@@ -1054,7 +1054,7 @@ export function ChartPanel(props: { panel: ChartPanelState; training?: TrainingC
         // The order system's lines that a drag acts on stay unlocked (`live`); the rest the pointer passes through.
         ...(props.training?.overlay() ?? (view.hidePositions ? [] : liveShapes()[market()]) ?? []).map((d, i) => ({ id: -2_000_000 - i, ...d, style: { ...d.style, locked: !d.style.live } })),
         // Funding settlement and calendar event markers, drawn but never saved.
-        ...timelineShapes(timelineFunding(), timelineCalendar(), price()?.price ?? 1).map((d, i) => ({ id: -4_000_000 - i, ...d, style: { ...d.style, locked: true } })),
+        ...timelineShapes(timelineFunding(), timelineCalendar(), price()?.price ?? 1, { barMs: tfMs(timeframe()) }).map((d, i) => ({ id: -4_000_000 - i, ...d, style: { ...d.style, locked: true } })),
       ],
     });
   });

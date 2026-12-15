@@ -62,6 +62,10 @@ step "Web app"
 if [ ! -d web/node_modules ]; then
   (cd web && deno install)
 fi
+step "Web type check"
+# A type error must stop the build. Vite strips types without checking them,
+# so run the compiler first and fail here if it reports any error.
+(cd web && ./node_modules/.bin/tsc --noEmit)
 (cd web && mkdir -p dist && deno task build)
 
 step "PostgreSQL for the bundle"

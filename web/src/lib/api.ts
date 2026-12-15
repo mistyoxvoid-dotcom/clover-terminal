@@ -105,6 +105,25 @@ export function catalog(fresh = false): Promise<Catalog> {
 }
 
 /** A US release on the economic calendar; figures are as published, `0.4%` or `194K`. */
+/** MODIFIED by Clover Terminal (feature 1): backup manifest summary. */
+export interface BackupMeta {
+  name: string;
+  createdAt: number | null;
+  reason: string | null;
+  size: number;
+  appVersion: string | null;
+  schemaVersion: number | null;
+  formatVersion: number | null;
+  includeMarket: boolean;
+  included: { table: string; rows: number }[] | null;
+}
+export interface BackupList {
+  backups: BackupMeta[];
+  config: { auto: boolean; keepLast: number; keepDays: number };
+  schemaVersion: number;
+  marketBytes: number;
+}
+
 export interface EconEvent {
   at: number;
   /** The New York date it falls on, `YYYY-MM-DD`. */
@@ -778,7 +797,19 @@ export const api = {
     return body ?? { ok: false, db: false };
   },
   /** `fresh`: today read again from Nasdaq, which the server allows once a minute whoever asks. */
-  econ: (fresh = false) => json<{ events: EconEvent[]; pending: number }>(fresh ? '/api/econ?fresh=1' : '/api/econ'),
+  // MODIFIED by Clover Terminal (feature 4): the online US calendar feed is opt-in, off by default.
+  econ: (fresh = false) => json<{ events: EconEvent[]; pending: number; enabled?: boolean; unavailable?: boolean }>(fresh ? '/api/econ?fresh=1' : '/api/econ'),
+  econSettings: () => json<{ enabled: boolean }>('/api/econ/settings'),
+  setEconSettings: (enabled: boolean) => json<{ enabled: boolean }>('/api/econ/settings', { method: 'PUT', body: { enabled } }),
+  // MODIFIED by Clover Terminal (feature 1): local backups and restore.
+  backup: {
+    list: () => json<BackupList>('/api/backups'),
+    create: (body: { reason?: string; includeMarket?: boolean }) => json<{ backup: BackupMeta }>('/api/backups', { method: 'POST', body }),
+    restore: (name: string) => json<{ restored: { table: string; rows: number }[]; safety: string | null }>('/api/backups/restore', { method: 'POST', body: { name } }),
+    upload: (doc: unknown) => json<{ restored: { table: string; rows: number }[]; safety: string | null }>('/api/backups/restore-file', { method: 'POST', body: doc }),
+    remove: (name: string) => json<{ deleted: string }>(`/api/backups/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+    config: (auto: boolean) => json<{ auto: boolean }>('/api/backups/config', { method: 'PUT', body: { auto } }),
+  },
   drawings: (market: string, timeframe: string, chart: ChartKind) => json<{ count: number; drawings: Drawing[] }>(`/api/drawings?${scope(market, timeframe, chart)}`),
   createDrawing: (market: string, timeframe: string, chart: ChartKind, input: { kind: string; points: DrawingPoint[]; label?: string; style?: Style }) =>
     json<{ drawing: Drawing }>(`/api/drawings?${scope(market, timeframe, chart)}`, { method: 'POST', body: input }),

@@ -7,6 +7,7 @@
 import { batch, createEffect, createMemo, createSignal, For, type JSX, on, onCleanup, onMount, Show, untrack } from 'solid-js';
 import { lazy } from '../lib/lazy';
 import { pricePick, armedTool, chartControllers, chartView, setChartView, controllersChanged, covered, drawingsChanged, layersOpen, liveShapes, setLiveShapes, magnet, mobile, ready, setArmedTool, setControllersChanged, setDrawingsChanged, setLayersOpen, setMobileMenu, setOverlay, setShownPattern, setShownTrades, setStudyEditing, sharedRail, shownPattern, type ShownPattern, shownTrades, type ShownTrades, smoothZoom, studyEditing } from '../app/ui';
+import { forgetChart, isConnected, reportChartLive } from '../lib/connectivity';
 import { Brand } from '../components/Brand';
 import { drawFavs, DrawingRail, favsOnChart, toolName, TOOLS } from './DrawingRail';
 import { call, debugClient, heardAt, holdChart, lastPrice, releaseChart, send } from '../engine/client';
@@ -319,7 +320,13 @@ export function ChartPanel(props: { panel: ChartPanelState; training?: TrainingC
   const [autoScale, setAutoScale] = createSignal(true);
   const [selected, setSelected] = createSignal<number | null>(null);
   const [drawings, setDrawings] = createSignal<Drawing[]>([]);
-  const [offline, setOffline] = createSignal<string | null>(null);
+  // MODIFIED by Clover Terminal (feature 2): drawings are read-only when the
+  // drawing server is unreachable or the page has no connection.
+  const [serverOffline, setOffline] = createSignal<string | null>(null);
+  const offline = () => serverOffline() ?? (isConnected() ? null : tl('no connection'));
+  // Report this chart's stream state for the offline footer and live badge.
+  createEffect(() => reportChartLive(sid, status().live));
+  onCleanup(() => forgetChart(sid));
   const [drawError, setDrawError] = createSignal<string | null>(null);
   /** The drawing whose settings dialog is open. */
   const [editing, setEditing] = createSignal<number | null>(null);
@@ -2988,7 +2995,8 @@ function LiveBadge(props: { market: string; live: LiveStatus; relayed: boolean; 
     digits = Math.max(p.precision, Math.min(MAX_PRICE_DECIMALS, Math.max(digits, decimalsOf(p.price))));
     return marketPrice(props.market, p.price, digits);
   };
-  const state = () => (props.replay ? REPLAY_BADGE : LIVE[props.live]);
+  // MODIFIED by Clover Terminal (feature 2): a lost connection never shows a green LIVE badge.
+  const state = () => (props.replay ? REPLAY_BADGE : !isConnected() ? { label: 'OFFLINE', tone: 'warn', title: 'No connection: the last price shown may be old.' } : LIVE[props.live]);
   return (
     <span class="live" data-tip={props.relayed ? tlf('{0} Through the clover server, because this network blocks the exchange.', state().title) : state().title}>
       <span class={`state ${state().tone}`} classList={{ pulse: props.live === 'connecting' || props.live === 'retrying' }}>

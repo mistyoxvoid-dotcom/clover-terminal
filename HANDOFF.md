@@ -490,3 +490,37 @@ Keychain prompt during the build — allow it, or the build waits.
 - Never edit an existing database migration; add a new one if needed.
 - Secrets never in logs, git, the web bundle or plain files.
 - Keep the app universal and the DMG build working.
+
+## Clover Terminal five-feature batch (2026-12-15) — continuation notes
+
+State: audit committed (`9d6b2df`). Features 1–5 code is in the tree (commits per feature; shared integration files in a follow-up commit). Web build passes (`cd web && deno task build`), server compiles (`cargo check -p tradoor-server`), backup unit tests pass (2), tax/portfolio tests pass (6), universal `./macos/build.sh` succeeds and `brand-check.py` passes. **No live UI testing was done for these features** — treat everything below as unverified in the running app.
+
+### What is done / missing
+- Feature 1: server backup module (`bins/server/src/backup.rs`), migration V66 (`app_setting`), routes `/api/backups*`, daily scheduler, Settings → Backups, File menu items, `cloverOpenBackups` event, Reset workspace pre-snapshot. Missing: pre-delete hooks for every other destructive button (Delete all footprints, Delete all candle history, Delete all alerts/log, clear drawings, layout import, update), quit-time snapshot, "restore from file" native open panel filter `.cloverbackup` (uses generic JSON filter in web input only), Show-in-Finder uses hardcoded `~/Library/Application Support/tradoor/Backups`.
+- Feature 2: connectivity.ts, NWPathMonitor event, fullScreenPrimary, small-window Settings CSS, offline footer/toast, chart OFFLINE badge. Untested live.
+- Feature 3: `clover://` URL scheme, AppDelegate `cloverNative` handler, `waitForServer` on `/api/health`, `shortcuts.ts` validation and existing alert path. Untested live. Phrases to try: `clover://price/ETHUSDT`, `clover://alert?symbol=ETHUSDT&price=3000&dir=above`. Spotlight/Shortcuts app indexing not available because App Intents metadata could not be built.
+- Feature 4: calendar opt-in + UA + local events/import done. Missing: funding settlement markers on chart, `/api/funding` timeline, on-chart calendar markers (engine has no marker API; would need Rust/WASM chart changes). Also verify `load_enabled` and new routes on a running server; `/api/econ/settings` requires session auth.
+- Feature 5: portfolio panel + tax export + tests done. Not live-tested.
+
+### Tax test ledger hand calculation (in `web/src/lib/tax.test.ts`)
+Close dates decide the year (UTC). Fees of each trade split over its closes by quantity.
+- T1 BTC long 2025-12-20→2026-01-10, qty 1, 40000→42000, fee 100 → proceeds 42000, basis 40000, fee 100, gain 1900 (2026).
+- T2 BTC long 2026-02-01→03-01, qty 2, 45000→40000, fee 90 → proceeds 80000, basis 90000, fee 90, gain -10090.
+- T3 BTC long 2026-04-01→04-21, qty 3, 50000, fee 150; partial close 1 @ 55000 on 04-11 (basis 50000, fee 50, gain 4950); close 2 @ 48000 on 04-21 (basis 100000, fee 100, gain -4100) → FIFO 2026: proceeds 355400, basis 358400, fees 398, gain -3398.
+- T4 ETH long 2026-05-01→05-15, qty 4, 2000→2500, fee 20 → gain 1980.
+- T5 ETH short 2026-06-01→06-11, qty 2, 3000→2500, fee 15 → gain 985.
+- T6 BTC long 2026-02-15→03-10, qty 1, 60000→61000, fee 10 → FIFO gain 990.
+- T7 SOL long 2026-08-01→08-11, qty 10, 100→120, fee 5 → gain 195.
+- T8 ETH long 2026-09-01→09-21, qty 2, 2200→2100, fee 8 → gain -208.
+- LIFO: 03-01 BTC closes match the newest opens first: T6 (basis 60000, fee 45, gain -20045) then T2 (basis 45000, fee 45, gain -5045). T6 on 03-10 is its own lot (basis 61000, fee 10, gain 990, as in FIFO); total gain still -3398.
+- Average cost: 03-01 BTC closes use the average of open cost (basis 100000, fee 90, gain -20090); T6 on 03-10 is its own lot (gain 990); totals still -3398.
+- Paper P1 SOL 2026-10-01→10-05 excluded by default. 2025 and 2027 have no closes (empty years).
+
+### How to test by hand (read-only API keys)
+Create a read-only Hyperliquid API key/agent (no trade permission) in the Trade panel; open Layouts/Commands → Portfolio panel; verify balances/positions match the exchange UI and the "not connected" note for other venues. Tax export: Journal → Tax export, choose year and method, download CSV and printable summary; compare a few rows with exchange fill history.
+
+### Next steps
+1. Live test on a throwaway data folder (app currently hardwired to `~/Library/Application Support/tradoor`; add an env override or clone the app before testing).
+2. Add pre-delete snapshot calls to remaining destructive buttons and layout import/update.
+3. Add funding/calendar chart markers (engine/WASM) or document clearly as not implemented.
+4. Split shared integration edits into clean per-feature commits if required; run brand-check output capture and final smoke tests (Layouts menu, hotkey, notifications, correlation, library, quit).

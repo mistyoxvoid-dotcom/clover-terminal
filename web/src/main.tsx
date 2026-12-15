@@ -6,6 +6,11 @@ import './styles.css';
 import { installTooltips } from './lib/tooltip';
 import { startLang } from './lib/i18n';
 import { collectDiscord, keepSessionInCookie, LOCAL_SIGN_IN } from './lib/owner';
+// MODIFIED by Clover Terminal (feature 2): native network path state for the offline footer.
+import { installConnectivity } from './lib/connectivity';
+// MODIFIED by Clover Terminal (feature 3): clover:// URL scheme actions.
+import { installShortcuts } from './lib/shortcuts';
+import { installBackups } from './lib/backup';
 
 // MODIFIED by Clover Terminal: the old-address redirect is gone with Tradoor's domains.
 start();
@@ -14,6 +19,9 @@ function start(): void {
   // The language first: its words load while the page does.
   startLang();
   installTooltips();
+  installConnectivity();
+  installShortcuts();
+  installBackups();
   // A server in local mode turned this browser away: its sign-in loads only then.
   addEventListener(LOCAL_SIGN_IN, () => void import('./components/LocalSignIn').then((m) => m.signInLocally()), { once: true });
   render(() => <App />, document.getElementById('root')!);

@@ -2335,3 +2335,31 @@ textarea.jr-in { resize: vertical; line-height: 1.5; }
 .corr-grid th.corr-sort { color: var(--text, #e8eaed); }
 .corr-cell { border-radius: 3px; color: #fff; min-width: 34px; }
 .corr-foot { padding: 4px 8px 6px; font-size: 11px; flex: none; border-top: 1px solid var(--line, #2a2e35); }
+
+/* MODIFIED by Clover Terminal (feature 2): keep the Settings tab labels whole
+   and the status bar readable in small windows. */
+@media (max-width: 900px), (max-height: 620px) {
+  .dialog.settings .set-nav { overflow-y: auto; flex: none; }
+  .dialog.settings .set-nav button { flex: none; min-height: 28px; white-space: nowrap; }
+  .statusbar .hint-key { display: none; }
+  .statusbar { gap: 8px; }
+}
+
+/* MODIFIED by Clover Terminal (feature 5): portfolio panel and tax dialog layout only (existing colours and tokens). */
+.portfolio .pf-body { flex: 1; min-height: 0; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; font-size: .6875rem; }
+.pf-note { margin: 0; line-height: 1.5; }
+.pf-venues { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.pf-card-head { display: flex; align-items: center; gap: 8px; font-size: .75rem; }
+.pf-kv { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; color: var(--muted); }
+.pf-table { margin-bottom: 4px; }
+.tax-dialog { width: min(680px, 94vw); max-height: 88vh; display: flex; flex-direction: column; }
+.tax-dialog > .pf-body { overflow: auto; }
+.tax-opts { flex-wrap: wrap; gap: 10px; align-items: center; }
+.tax-dialog .set-actions { display: flex; align-items: center; gap: 8px; }
+
+/* MODIFIED by Clover Terminal (feature 4): local calendar controls in the calendar panel, existing tokens only. */
+.ec-controls { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: .6875rem; }
+.ec-controls .set-check { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.ec-local { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.ec-local .box { min-width: 0; }
+.ec-local label.tb { cursor: pointer; }

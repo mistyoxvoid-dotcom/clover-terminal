@@ -19,7 +19,7 @@ import Carbon
 /// the app. Automatic termination stays off while hidden (Info.plist
 /// NSSupportsAutomaticTermination + disableAutomaticTermination in
 /// noteHidden), so no automatic ask follows a hide on its own.
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     private var window: NSWindow!
     private var webView: WKWebView!
     private var loading: NSView!
@@ -63,6 +63,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// for no quit; applicationShouldTerminate uses this to tell that
     /// automatic ask apart from a real Cmd+Q while hidden.
     private var hideInProgress = false
+    // MODIFIED by Clover Terminal (feature 3): clover:// URL scheme state.
+    private var pendingDeepLink: URL?
+    private var pageLoaded = false
+    private var deepLinkChecking = false
 
     /// Mark the window hidden: stop AppKit from automatically ending the
     /// app just because no window is visible. Automatic termination is
@@ -377,22 +381,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// network changes, ask the page to prove its live connections. No
     /// reload happens here; the page's wake path beats each socket and
     /// replaces the silent ones, keeping all page state.
+    // MODIFIED by Clover Terminal (feature 2): the path monitor now tells the
+    // page both when the network goes away and when it comes back, so the
+    // footer and charts can show a real offline state.
     private let pathMonitor = NWPathMonitor()
+    private var pathOnline = true
+    private func postConnectivity(_ online: Bool) {
+        DispatchQueue.main.async { [weak self] in
+            self?.webView.evaluateJavaScript(
+                "window.dispatchEvent(new CustomEvent('cloverConnectivity', { detail: { online: \(online ? "true" : "false") } }))",
+                completionHandler: nil)
+        }
+    }
     private func wireWakeObservers() {
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(onWakeOrNetwork),
             name: NSWorkspace.didWakeNotification,
             object: nil)
-        // The first path report is the starting state, not a change.
-        var firstPath = true
         pathMonitor.pathUpdateHandler = { [weak self] path in
-            guard path.status == .satisfied else { return }
-            if firstPath {
-                firstPath = false
-                return
+            let online = path.status == .satisfied
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let changed = self.pathOnline != online
+                self.pathOnline = online
+                if changed {
+                    self.postConnectivity(online)
+                    if online { self.onWakeOrNetwork() }
+                }
             }
-            DispatchQueue.main.async { self?.onWakeOrNetwork() }
         }
         pathMonitor.start(queue: DispatchQueue(label: "clover.pathmonitor"))
     }
@@ -468,6 +485,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         )
         window.title = "Clover Terminal"
         window.minSize = NSSize(width: 720, height: 480)
+        // MODIFIED by Clover Terminal (feature 2): full screen is a primary
+        // window behaviour, so it joins the window's own Space correctly.
+        window.collectionBehavior.insert(.fullScreenPrimary)
         window.center()
         window.setFrameAutosaveName("clover-main")
         window.backgroundColor = NSColor(red: 0x07 / 255, green: 0x09 / 255, blue: 0x07 / 255, alpha: 1)
@@ -476,6 +496,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.userContentController.add(notifier, name: "cloverAlerts")
+        // MODIFIED by Clover Terminal (feature 3): results of clover:// actions.
+        configuration.userContentController.add(self, name: "cloverNative")
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.preferences.isElementFullscreenEnabled = true
         configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
@@ -579,6 +601,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     // MARK: - WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // MODIFIED by Clover Terminal (feature 2): hand the page the current path state.
+        postConnectivity(pathOnline)
+        // MODIFIED by Clover Terminal (feature 3): a URL that started the app runs now.
+        pageLoaded = true
+        deliverDeepLinkIfReady()
         guard loading.superview != nil else { return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.2
@@ -702,7 +729,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             // WKOpenPanelParameters carries no accept list, so the types come
             // from the page's own accept attribute. The page accepts JSON:
             // the layout import and the Library import both take .json.
-            panel.allowedContentTypes = [.json]
+            // MODIFIED by Clover Terminal (feature 4): also .ics and .csv for local calendar import.
+            panel.allowedContentTypes = [.json, .commaSeparatedText, .plainText]
             if panel.runModal() == .OK {
                 completionHandler(panel.urls)
             } else {
@@ -780,6 +808,101 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
+    // MARK: - clover:// URL scheme (feature 3)
+
+    /// Handles clover:// URLs: opens the window, waits for the local server, then asks the page.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.scheme?.lowercased() == "clover" {
+            pendingDeepLink = url
+            if startedHiddenAtLogin || !window.isVisible {
+                startedHiddenAtLogin = false
+                noteShown()
+                window.makeKeyAndOrderFront(nil)
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeFirstResponder(webView)
+            deliverDeepLinkIfReady()
+        }
+    }
+
+    private func deliverDeepLinkIfReady() {
+        guard let url = pendingDeepLink, pageLoaded, !deepLinkChecking else { return }
+        deepLinkChecking = true
+        waitForServer(attempts: 0, url: url)
+    }
+
+    /// Waits for /api/health, then dispatches the URL to the page. A clear message on timeout.
+    private func waitForServer(attempts: Int, url: URL) {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:8080/api/health")!)
+        request.timeoutInterval = 1.5
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
+            let ok = (response as? HTTPURLResponse)?.statusCode == 200 && data != nil
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if ok {
+                    self.deepLinkChecking = false
+                    if self.pendingDeepLink == url { self.pendingDeepLink = nil }
+                    self.dispatchDeepLink(url)
+                } else if attempts < 40 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        self.waitForServer(attempts: attempts + 1, url: url)
+                    }
+                } else {
+                    self.deepLinkChecking = false
+                    self.pendingDeepLink = nil
+                    self.showNativeMessage("The clover server is not ready. Try again in a moment.")
+                }
+            }
+        }.resume()
+    }
+
+    private func dispatchDeepLink(_ url: URL) {
+        let literal = (try? JSONSerialization.data(withJSONObject: url.absoluteString, options: .fragmentsAllowed)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        webView.evaluateJavaScript(
+            "window.dispatchEvent(new CustomEvent('cloverDeeplink', { detail: \(literal) }))",
+            completionHandler: nil)
+    }
+
+    private func showNativeMessage(_ message: String) {
+        let alert = NSAlert()
+        alert.messageText = "Clover Terminal"
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+
+    /// Results of clover:// actions from the page (feature 3).
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "cloverNative", let body = message.body as? [String: Any],
+              let type = body["type"] as? String else { return }
+        // MODIFIED by Clover Terminal (feature 1): show the Backups folder in Finder.
+        if type == "revealBackups" {
+            DispatchQueue.main.async {
+                let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                let folder = support?.appendingPathComponent("tradoor/Backups", isDirectory: true)
+                if let folder = folder, FileManager.default.fileExists(atPath: folder.path) {
+                    NSWorkspace.shared.open(folder)
+                } else {
+                    self.showNativeMessage("No backups folder yet. Back up first.")
+                }
+            }
+            return
+        }
+        guard type == "shortcutResult", let text = body["message"] as? String else { return }
+        DispatchQueue.main.async { [weak self] in self?.showNativeMessage(text) }
+    }
+
+    // MODIFIED by Clover Terminal (feature 1): File menu backup items open Settings on Backups.
+    @objc func backUpNow(_ sender: Any?) {
+        NSApp.activate(ignoringOtherApps: true)
+        webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('cloverOpenBackups', { detail: 'backup' }))", completionHandler: nil)
+    }
+
+    @objc func openRestoreBackup(_ sender: Any?) {
+        NSApp.activate(ignoringOtherApps: true)
+        webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('cloverOpenBackups', { detail: 'restore' }))", completionHandler: nil)
+    }
+
     // MARK: - Menu
 
     private func buildMenu() {
@@ -812,6 +935,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         saveChart.target = self
         let copyChart = fileMenu.addItem(withTitle: "Copy Chart Image", action: #selector(copyChartImage(_:)), keyEquivalent: "")
         copyChart.target = self
+        // MODIFIED by Clover Terminal (feature 1): local backup and restore.
+        fileMenu.addItem(.separator())
+        let backUp = fileMenu.addItem(withTitle: "Back Up…", action: #selector(backUpNow(_:)), keyEquivalent: "")
+        backUp.target = self
+        let restoreBackup = fileMenu.addItem(withTitle: "Restore from Backup…", action: #selector(openRestoreBackup(_:)), keyEquivalent: "")
+        restoreBackup.target = self
         fileItem.submenu = fileMenu
 
         let editItem = NSMenuItem()

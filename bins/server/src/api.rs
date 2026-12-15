@@ -182,6 +182,14 @@ pub fn router(state: AppState, data_dir: PathBuf, web_dir: Option<PathBuf>) -> R
         .route("/alerts/log", delete(alerts::clear_log))
         .route("/alerts/{id}", delete(alerts::delete_one).patch(alerts::update))
         .route("/econ", get(econ::calendar))
+        // MODIFIED by Clover Terminal (feature 4): opt-in online calendar setting.
+        .route("/econ/settings", get(econ::settings).put(econ::set_settings))
+        // MODIFIED by Clover Terminal (feature 1): local backups and restore.
+        .route("/backups", get(crate::backup::list).post(crate::backup::create))
+        .route("/backups/restore", axum::routing::post(crate::backup::restore))
+        .route("/backups/restore-file", axum::routing::post(crate::backup::restore_file))
+        .route("/backups/config", axum::routing::put(crate::backup::config_set))
+        .route("/backups/{name}", delete(crate::backup::remove))
         .route("/flow", get(flow::state))
         .route("/flow/minutes", get(flow::minutes))
         .route("/signals", get(signals::list))

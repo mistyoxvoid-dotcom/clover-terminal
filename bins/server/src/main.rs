@@ -14,6 +14,7 @@ mod metric_watch;
 mod announce;
 mod promos;
 mod api;
+mod backup;
 mod catalog;
 mod discord;
 mod dns;
@@ -311,7 +312,11 @@ async fn main() -> anyhow::Result<()> {
             let indices = indices::Indices::start(pool.clone(), &doh, &cli.data_dir)?;
             catalog.list_indices(indices.clone());
             catalog.keep_fresh();
-            let econ = econ::Calendar::start(&doh)?;
+            // MODIFIED by Clover Terminal (feature 4): online calendar is opt-in, off by default.
+            let econ_enabled = econ::load_enabled(&pool).await;
+            let econ = econ::Calendar::start(&doh, econ_enabled)?;
+            // MODIFIED by Clover Terminal (feature 1): daily automatic backup snapshot.
+            backup::start_scheduler(work.clone(), cli.data_dir.clone());
             alert_watch::start(work.clone(), doh.clone(), catalog.clone(), notify.clone());
             // MODIFIED by Clover Terminal: funding and open interest alerts are weighed here.
             metric_watch::start(work.clone(), notify.clone());

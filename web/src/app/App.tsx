@@ -5,7 +5,9 @@
  */
 import { Brand } from '../components/Brand';
 import { drawFavs, FavBar, favsOnChart } from '../panels/DrawingRail';
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js';
+// MODIFIED by Clover Terminal (feature 2): connection state for the status footer.
+import { connectionOffline, feedsDown, isConnected, lastDataAt } from '../lib/connectivity';
 import { lazy } from '../lib/lazy';
 import type { Command } from '../components/CommandPalette';
 import { lastPrice, onEngineFailure, send } from '../engine/client';
@@ -457,6 +459,16 @@ const SAVE_TEXT = {
 const [messengerOpen, setMessengerOpen] = createSignal(false);
 
 function StatusBar() {
+  // MODIFIED by Clover Terminal (feature 2): say Reconnected once when the connection returns.
+  createEffect(on(isConnected, (now, was) => {
+    if (now && was === false) toast({ tone: 'info', title: tl('Reconnected') }, 6000);
+  }));
+  const connText = () => {
+    const at = lastDataAt();
+    const when = at ? formatClock(at) : null;
+    if (connectionOffline()) return when ? tlf('No connection · last data {0}', when) : tl('No connection');
+    return when ? tlf('Feeds stalled · last data {0}', when) : tl('Feeds stalled');
+  };
   return (
     <footer class="statusbar">
       <span class="ver" data-tip="Version">
@@ -478,6 +490,11 @@ function StatusBar() {
           </span>
         )}
       </For>
+      <Show when={!isConnected()}>
+        <span class="warn conn-state" data-tip={connectionOffline() ? 'No network connection. Charts keep their last data and are read-only.' : 'The network is up, but the exchange feeds are not sending data.'}>
+          {connText()}
+        </span>
+      </Show>
       <span class="spacer" />
       <span classList={{ warn: saveState() === 'local' || saveState() === 'conflict' }}>{tl(SAVE_TEXT[saveState()])}</span>
       <button

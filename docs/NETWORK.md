@@ -76,3 +76,22 @@ No new outbound connection and no new endpoint. Export writes a local file (name
 ## Correlation matrix (audit feature C)
 
 No new outbound connection and no new endpoint. The Correlation panel reads candles through the existing archive/cache-first `Series` (`web/src/engine/history.ts`): local archive partitions via the bundled server on 127.0.0.1, then the browser candle cache, then the existing REST relay paths (`/api/relay` to the venue) one symbol at a time with a progress indicator and a Cancel button. Lookbacks are 100–1000 bars, so a Binance-perp symbol costs one page (limit 1500) at 1h or 1d; other venues page at their existing limits. Symbols are not added to the recorder automatically and nothing is written to the server beyond the workspace copy of the panel itself (symbol list, timeframe, lookback). Correlation is computed in the page from the closes already loaded.
+
+## Outbound host audit (Clover Terminal, 2026-12-15)
+
+Read from the server, recorder and web bundle, and observed with `lsof` on the running app. All market-data contacts are the terminal's core function; they send only the watched symbol names and user agent `clover-terminal/<version>` (except where noted). None sends account, keystroke or personal data.
+
+| Host / service | Who contacts it | Purpose | Default | Can the user turn it off |
+|---|---|---|---|---|
+| Exchange REST/WS hosts (Binance fapi/api/data.vision/dapi, Bybit, OKX, Bitget, Deribit, Hyperliquid, Lighter mainnet+testnet, Gate, Aster, HTX, Bitfinex, Kraken, Coinbase, Bitstamp, BingX, Blofin, Bitunix, Upbit, Bithumb, KuCoin, Crypto.com, HashKey, MEXC, WooFi/Orderly, Poloniex, Nado, Coinalyze) | server + web page | candles, order books, funding, open interest, liquidations, flows, catalog | on when the matching market is watched / recorded | remove the market or disconnect the network |
+| Yahoo Finance (`query1.finance.yahoo.com`, ^JKSE) and stablecoin/index sources (`llama.fi`, CoinGecko/CoinMarketCap where enabled) | server | index series and stablecoin supply | on for enabled index widgets | close the widget / disable in Settings |
+| DNS-over-HTTPS (`1.1.1.1/dns-query`, `8.8.8.8/resolve`) | server | resolves exchange hosts when system DNS fails | on | system setting, not app |
+| Nasdaq (`api.nasdaq.com`) and Federal Reserve (`federalreserve.gov`) | server | US economic calendar | **off by default now**; opt-in in the Calendar panel, saved in `app_setting` (migration V66) | yes (checkbox) |
+| Apple/Google/Mozilla push endpoints (`web.push.apple.com`, FCM, Mozilla autopush, Windows WNS) | server | browser push notifications | only when the user subscribes a device | unsubscribe in Settings |
+| Telegram (`api.telegram.org`, `t.me`) / Discord (`discord.com`) | server | notification mirror | only when keys are configured and enabled | clear keys / disable |
+| `tradoorterminal.com/api` and `TRADOOR_HISTORY_KEY` Coinalyze | manual CLI `import-history fetch` only | manual history import | off | do not run the CLI command |
+| `huggingface.co` etc. | web page links only | documentation links | not fetched | - |
+
+Notes:
+- The economic calendar was previously fetched unconditionally at boot with a spoofed browser user agent. It is now opt-in, OFF by default, sends `clover-terminal/<version>` with no origin/referer spoofing, and shows "Calendar feed unavailable" when the server cannot read it. Nasdaq's terms have not been confirmed to allow this use; the risk is stated at the checkbox.
+- No outbound contact includes user data beyond the watched market symbols and version user agent. Keychain values and the trading-key vault never leave the Mac.

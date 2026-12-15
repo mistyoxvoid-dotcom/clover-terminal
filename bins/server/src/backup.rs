@@ -146,6 +146,35 @@ fn meta_of(path: &FsPath) -> Option<Value> {
     }))
 }
 
+/// The time a backup file name carries: `clover-backup-2026-12-15-18-34-35-…`
+/// is that UTC second as milliseconds. Listing backups used to read and
+/// parse every whole file just for `createdAt`; a market-data backup can be
+/// large, and a file whose text is not valid UTF-8 or JSON sorted as time 0
+/// and could be pruned as the oldest. The name time needs no read at all.
+fn created_of(name: &str) -> i64 {
+    let stamp = name.strip_prefix("clover-backup-").unwrap_or("");
+    let num = |from: usize, to: usize| stamp.get(from..to).and_then(|s| s.parse::<i64>().ok());
+    let (Some(y), Some(mo), Some(d), Some(h), Some(mi), Some(s)) = (
+        num(0, 4),
+        num(5, 7),
+        num(8, 10),
+        num(11, 13),
+        num(14, 16),
+        num(17, 19),
+    ) else {
+        return 0;
+    };
+    // Civil date to days since the epoch (Howard Hinnant's algorithm).
+    let yy = if mo <= 2 { y - 1 } else { y };
+    let era = if yy >= 0 { yy } else { yy - 399 } / 400;
+    let yoe = yy - era * 400;
+    let mp = if mo > 2 { mo - 3 } else { mo + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    ((days * 86_400 + h * 3_600 + mi * 60 + s) * 1_000).max(0)
+}
+
 fn list_files(data: &FsPath) -> Vec<(String, i64, PathBuf)> {
     let dir = dir_of(data);
     let mut out = Vec::new();
@@ -159,11 +188,7 @@ fn list_files(data: &FsPath) -> Vec<(String, i64, PathBuf)> {
             if !valid_name(&name) {
                 continue;
             }
-            let created = std::fs::read_to_string(&path)
-                .ok()
-                .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-                .and_then(|v| v.get("createdAt").and_then(Value::as_i64))
-                .unwrap_or(0);
+            let created = created_of(&name);
             out.push((name, created, path));
         }
     }
@@ -460,6 +485,19 @@ pub async fn config_set(State(state): State<AppState>, Json(body): Json<AutoBody
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backup_name_time_round_trips() {
+        // The stamp in the name is the same UTC second the file's createdAt
+        // holds; listing (and pruning, and the daily-snapshot check) read it
+        // from the name alone now, so a large or unreadable file still sorts
+        // and prunes by when it was made.
+        assert_eq!(created_of("clover-backup-2026-12-15-10-00-00-manual.cloverbackup"), 1_797_328_800_000);
+        assert_eq!(created_of("clover-backup-2024-02-29-23-59-59-before-update.cloverbackup"), 1_709_251_199_000);
+        assert_eq!(created_of("clover-backup-1970-01-01-00-00-00-manual.cloverbackup"), 0);
+        assert_eq!(created_of("other.cloverbackup"), 0);
+        assert_eq!(created_of("clover-backup-garbage"), 0);
+    }
 
     #[test]
     fn names_cannot_escape_the_backups_folder() {

@@ -44,29 +44,30 @@ export function fits(l: DrawnLeg, entry: number, stop: number, target: number): 
 }
 
 /** What `qty` coins make running from the entry to `end`, the legs on the way filled, against
- *  their average entry: all of it closed by then, so the order they fill in does not count — but
- *  for takes and cuts asking more than was bought, scaled down to it, as the chart engine reckons
- *  it. `dir` is 1 for a long, -1 for a short. */
+ *  their average entry. Legs fill in price order and an out takes no more than is held at
+ *  that moment — as the server fills them (bins/server journal, `Book::take`) — so a take
+ *  asking 150% before an add fills takes only what was held then, not a share of the whole
+ *  run. `dir` is 1 for a long, -1 for a short. */
 export function runTo(entry: number, end: number, qty: number, legs: readonly DrawnLeg[], dir: number): number {
   let bought = qty;
   let cost = entry * qty;
-  let out = 0;
+  let sold = 0;
   let proceeds = 0;
-  for (const l of legs.filter((l) => (l.price - entry) * (end - entry) > 0)) {
+  const onTheWay = legs
+    .filter((l) => (l.price - entry) * (end - entry) > 0)
+    .sort((a, b) => Math.abs(a.price - entry) - Math.abs(b.price - entry));
+  for (const l of onTheWay) {
     const q = (l.percent / 100) * qty;
     if (l.kind === 'add') {
       bought += q;
       cost += l.price * q;
     } else {
-      out += q;
-      proceeds += l.price * q;
+      const taken = Math.min(q, Math.max(0, bought - sold));
+      sold += taken;
+      proceeds += l.price * taken;
     }
   }
-  if (out > bought) {
-    proceeds *= bought / out;
-    out = bought;
-  }
-  proceeds += end * (bought - out);
+  proceeds += end * (bought - sold);
   return (proceeds - cost) * dir;
 }
 

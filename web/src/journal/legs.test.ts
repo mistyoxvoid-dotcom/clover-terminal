@@ -88,6 +88,17 @@ Deno.test('with legs drawn the loss is at most what the stop costs with them fil
   assertEquals(figures(100, 90, 120, 1, [{ kind: 'cut', price: 95, percent: 50 }], 1).rr, 8 / 3, 'a cut halves the risk, so the reward over it doubles');
 });
 
+Deno.test('a take asking more than is held takes only what is held then, as the server fills it', () => {
+  // Entry 1 @100, a 150% take at 110, then a 100% add at 115: the take can only
+  // take the one coin held at 110 (the server's Book caps it there); the added
+  // coin runs to the target. 110 + 120 - (100 + 115) = 15, not 10 scaled down.
+  assertEquals(runTo(100, 120, 1, parseLegs('t,110,150|a,115,100'), 1), 15);
+  // On the way down: a 150% cut at 95 takes the one coin held, an add at 92
+  // brings one more, stopped at 90: 95 + 90 - (100 + 92) = -7 at the stop.
+  assertEquals(runTo(100, 90, 1, parseLegs('c,95,150|a,92,100'), 1), -7);
+  assertEquals(lossPerCoin(100, 90, parseLegs('c,95,150|a,92,100'), 1), 7, 'the risk the server stores is this one');
+});
+
 Deno.test('money in a field keeps its cents, or a few figures below a dollar', () => {
   assertEquals([cents(99.999999), cents(12.345), cents(0.012345)], [100, 12.35, 0.01235]);
 });

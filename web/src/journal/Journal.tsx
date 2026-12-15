@@ -12,9 +12,9 @@
  * expectancy, best/worst day, by hour / weekday / symbol, equity with
  * drawdown). No new network call.
  */
-import { batch, createMemo, createSignal, For, type JSX, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, For, type JSX, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { Portal } from 'solid-js/web';
-import { setDrawingsChanged, setJournalOpen, setShownPattern, setShownTrades } from '../app/ui';
+import { setDrawingsChanged, setJournalOpen, setShownPattern, setShownTrades, journalOpen } from '../app/ui';
 import { AccountCard } from '../components/Account';
 import { NumField, Tabs } from '../components/controls';
 import { SymbolSearch } from '../components/SymbolSearch';
@@ -176,11 +176,18 @@ export function Journal() {
   };
   onMount(() => {
     void readAccount();
-    // Asked again only while the page is in view, and either a first read has
-    // yet to answer or price still has a trade to decide; back in view, at once.
+    // Asked again while the journal is open: every 30s while it is in view,
+    // and at once when it opens again (createEffect below). Without this a
+    // trade added in another tab, by sync, or by restore never appears
+    // until the page reloads: the old guard refreshed only while a first
+    // read had not answered or a live trade needed deciding, and an empty
+    // first answer satisfied both.
     const timer = setInterval(() => {
-      if (!document.hidden && (!account() || (signedIn() && !loaded()) || trades().some((t) => t.auto && t.tracked && isLive(t)))) void refresh();
+      if (journalOpen() && !document.hidden) void refresh();
     }, REFRESH_MS);
+    createEffect(() => {
+      if (journalOpen()) void refresh();
+    });
     const shown = () => {
       if (!document.hidden) void refresh();
     };

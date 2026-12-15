@@ -537,3 +537,88 @@ Create a read-only Hyperliquid API key/agent (no trade permission) in the Trade 
 - Funding chart labels thin out when zoomed out (commit `6c11e25`); About/Source placeholders added with `macos/release-check.py` + `CLOVER_RELEASE=1` build gate (commit `5c88b38`).
 - Live results, exact texts and numbers: see `docs/QA-REPORT.md` top section. Still could not test: file-picker selection by automation (restore-from-file and `.ics` import — both proven at API/manual level), full-screen and window resize (no visible effect via automation), global-hotkey hide/show (no visible change observed), app-closed `clover://` launch, delete-all-triggered and delete-all-footprints buttons (not reachable with the seeded data), DoH toggle live flip.
 - Test instance (throwaway `/tmp/clover-qa-4`) was quit cleanly at the end of this pass; no quit snapshot was created because one already existed today. The user’s real app and data folder were not touched.
+
+## Hand tests — steps you do by hand (needs hand test)
+
+Automation cannot do these steps. Each item below is marked **needs hand test**.
+Do them in this order. Start the app normally (open `Clover Terminal.app`).
+No test folder is needed for these steps; they use the normal behaviour.
+
+### 1. Native file picker — Restore from file (needs hand test)
+1. Open the app. Go to **Settings → Backups**.
+2. Click **Back up now**. A new snapshot name appears in the list.
+3. In Finder, open the Backups folder (click **Show in Finder**). Copy the new
+   `.cloverbackup` file to the Desktop.
+4. Back in Settings → Backups, click **Restore from file…**.
+5. In the file picker, click the copied file on the Desktop **once** so it is
+   highlighted, then click **Open**.
+6. You must see restore run. The snapshot named in step 2 is restored, and a
+   new `before-restore` snapshot is made first. Check the row counts in the
+   Backups list match what they were.
+7. Damaged file: make a text file with the word `not a backup`. Rename it so
+   it ends in `.cloverbackup`. Choose it with the same steps. The app must
+   refuse it and show a damaged-file message. No counts change.
+
+### 2. Native file picker — Calendar import (needs hand test)
+1. Open the app. Open the **US Economic Calendar** panel (Commands → calendar).
+2. Make a small file on the Desktop: `test.ics` with one event:
+   line 1 `BEGIN:VCALENDAR`, line 2 `BEGIN:VEVENT`, line 3 `SUMMARY:QA Event`,
+   line 4 `UID:qa1`, line 5 `DTSTART:20261220T120000Z`, line 6 `END:VEVENT`,
+   line 7 `END:VCALENDAR`.
+3. In the panel click **Import .ics or .csv**. Click `test.ics` once, then **Open**.
+4. The event `QA Event` must appear in **My events**.
+5. Empty file: make `empty.ics` with no text. Import it the same way. The app
+   must say nothing was added, and no event appears.
+6. Damaged file: make `bad.ics` with the word `hello`. Import it the same way.
+   The app must refuse it with an error. No event appears.
+
+### 3. Full screen (needs hand test)
+1. Open the app, windowed, not full screen.
+2. Press **Control + Command + F**.
+3. The window must fill the screen. The menu bar hides. Move the mouse to the
+   top: the menu bar appears.
+4. Press **Control + Command + F** again. The window must return to its old
+   size and place.
+5. Note down: did steps 3 and 4 work? Did the chart redraw correctly after?
+
+### 4. Small and large window (needs hand test)
+1. Open the app.
+2. Drag the window corner to a small size (about 720 × 480, the smallest allowed).
+3. Check: top bar, Settings sidebar, and chart labels stay readable. No text
+   overlaps.
+4. Drag the window large (fill the screen, still windowed).
+5. Check the same things. Note down anything that overlaps or is cut off.
+
+### 5. Global hotkey (needs hand test)
+1. Open the app so its window is shown.
+2. Press **Control + Option + C**. The window must hide.
+3. Press **Control + Option + C** again. The window must come back, in front.
+4. Open Settings → General, find the hotkey setting. Change it to another key
+   set (for example Control + Option + V). Click where the setting saves.
+5. Press the new keys: the window hides. Press them again: it returns.
+6. Press the old keys (Control + Option + C): nothing must happen.
+7. Change the hotkey back to Control + Option + C.
+
+### 6. Stage Manager (needs hand test)
+1. Turn Stage Manager on: System Settings → Desktop & Dock → Stage Manager on.
+2. Open the app. Click another app so Clover goes to the side thumbnails.
+3. Click the Clover thumbnail. The window must come back at the same size.
+4. Open a second app window beside it. Check Clover is not cut off.
+5. Turn Stage Manager off again.
+
+### 7. Sleep and wake (needs hand test)
+1. Open the app and let the chart go LIVE.
+2. Close the laptop lid (or Apple menu → Sleep) for one minute.
+3. Open the lid. Wake the Mac.
+4. Within about ten seconds the footer must show `• 1 online` again and the
+   chart must say `LIVE`. Note down any error message you see.
+
+### 8. Delete all footprints (needs hand test)
+1. Open the app. Open a chart. Change the chart type to **Footprint**.
+2. Leave the chart open for at least two minutes so the recorder writes data.
+3. Open **Settings → General**. Under **Footprints in this browser** →
+   **Stored here**, the card must no longer read `nothing · 0 markets`, and a
+   **Delete all** button must be there.
+4. Click **Delete all**. Read the confirm text. It must say a backup is saved first.
+5. Click OK. Two things must happen: a new `before-delete-footprints` snapshot
+   appears in the Backups folder, and **Stored here** reads `nothing · 0 markets` again.

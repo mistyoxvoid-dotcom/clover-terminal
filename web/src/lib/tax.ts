@@ -195,10 +195,7 @@ export const totalsOf = (rows: TaxRow[]) =>
 export function journalToTax(t: Trade): TaxTrade | null {
   if (t.exit === null || t.closedAt === null || !['win', 'loss', 'closed', 'breakeven'].includes(t.status)) return null;
   const [venue, symbol] = t.market.includes(':') ? t.market.split(':') : ['', t.market];
-  const exits = (t.fills ?? []).filter((f) => ['take', 'cut', 'stop', 'target', 'hand'].includes(f.kind) && f.qty > 0);
-  const entries = (t.fills ?? []).filter((f) => ['entry', 'add'].includes(f.kind) && f.qty > 0);
-  const opens = entries.length ? entries.map((f) => ({ qty: f.qty, price: f.price, at: f.at || t.openedAt || t.closedAt! })) : undefined;
-  const closes = exits.length ? exits.map((f) => ({ qty: f.qty, price: f.price, at: f.at || t.closedAt! })) : undefined;
+  const { opens, closes } = heldAmounts(t);
   return {
     id: `journal:${t.id}`,
     source: 'journal',
@@ -217,8 +214,44 @@ export function journalToTax(t: Trade): TaxTrade | null {
   };
 }
 
+/**
+ * A trade's opens and closes for lot matching, with fills weighed enough that
+ * a close never asks for more coins than were opened and held at that moment.
+ * Fills are weighed in time order against what is held: an out beyond what is
+ * held is trimmed to what is held, and an add before its take counts with the
+ * coins it brought. A trade's stored closes can otherwise exceed its opens
+ * (a take recorded against a size the journal later shrank), which would
+ * strand a close with no lot and drop it from the export. A close trimmed to
+ * nothing is dropped; the trade's own funding and fees are still carried.
+ */
+function heldAmounts(t: Trade): { opens?: TaxOpen[]; closes?: TaxClose[] } {
+  if (!t.fills?.length) return {};
+  const evs = t.fills
+    .filter((f) => f.qty > 0)
+    .map((f) => ({ at: f.at || t.openedAt || t.closedAt || 0, kind: f.kind, price: f.price, qty: f.qty }))
+    .sort((a, b) => a.at - b.at);
+  let held = 0;
+  const opens: TaxOpen[] = [];
+  const closes: TaxClose[] = [];
+  for (const e of evs) {
+    if (e.kind === 'entry' || e.kind === 'add') {
+      held += e.qty;
+      opens.push({ qty: e.qty, price: e.price, at: e.at || t.openedAt || t.closedAt! });
+    } else if (['take', 'cut', 'stop', 'target', 'hand'].includes(e.kind)) {
+      if (held <= 0) continue;
+      const q = Math.min(e.qty, held);
+      held -= q;
+      closes.push({ qty: q, price: e.price, at: e.at || t.closedAt! });
+    }
+  }
+  return { opens: opens.length ? opens : undefined, closes: closes.length ? closes : undefined };
+}
+
 export function paperToTax(t: ClosedTrade): TaxTrade {
-  const venue = t.symbol.endsWith('USDT') ? 'binance-perp' : 'binance-perp';
+  // The training engine trades Binance's perpetuals (bins/server training:
+  // SYMBOLS over `trades::stream_urls(Venue::BinancePerp)`), so the venue is
+  // named, not guessed from the symbol's suffix.
+  const venue = 'binance-perp';
   return {
     id: `paper:${t.id}`,
     source: 'paper',

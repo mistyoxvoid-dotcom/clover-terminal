@@ -146,13 +146,17 @@ export function book(t: Pick<Trade, 'side' | 'fills'>): Book {
   let cost = 0;
   let sold = 0;
   let proceeds = 0;
+  // In fill order, an out takes no more than is held — as the server's Book
+  // does — so fills recorded past what was held (a size edited down after
+  // they filled) cannot invent proceeds the position never had.
   for (const f of t.fills) {
     if (f.kind === 'entry' || f.kind === 'add') {
       bought += f.qty;
       cost += f.price * f.qty;
     } else {
-      sold += f.qty;
-      proceeds += f.price * f.qty;
+      const q = Math.min(f.qty, Math.max(0, bought - sold));
+      sold += q;
+      proceeds += f.price * q;
     }
   }
   const avgEntry = bought > 0 ? cost / bought : 0;

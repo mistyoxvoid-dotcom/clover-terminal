@@ -1,6 +1,7 @@
 /* MODIFIED by Clover Terminal: new file; tests for the tax export maths (feature 5). */
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { rowsFor, taxCsv, taxSummaryHtml, totalsOf, yearRows, type TaxTrade } from './tax.ts';
+import { journalToTax, rowsFor, taxCsv, taxSummaryHtml, totalsOf, yearRows, type TaxTrade } from './tax.ts';
+import { pnl, type Trade } from '../journal/model.ts';
 
 const d = (s: string) => Date.parse(`${s}T12:00:00Z`);
 const close = (v: number, digits = 2) => Number(v.toFixed(digits));
@@ -76,4 +77,52 @@ Deno.test('paper trades are separate and marked; funding is carried', () => {
   const html = taxSummaryHtml(withPaper, { year: 2026, method: 'average', includePaper: true });
   assert(html.includes('not tax advice'));
   assert(html.includes('average cost'));
+});
+
+// A trade whose recorded closes exceed what it held (for example after its
+// size was edited down): the journal's own book caps each out at what is
+// held, so the export must weigh the same fills the same way, or closes
+// vanish from the export while the journal still shows their gain.
+const withFills = (over: Partial<Trade>): Trade => ({
+  id: 9,
+  drawingId: null,
+  tracked: true,
+  leverage: 1,
+  market: 'binance-perp:BTCUSDT',
+  side: 'long',
+  timeframe: '1h',
+  startAt: d('2026-01-01'),
+  entry: 100,
+  stop: 90,
+  target: 120,
+  risk: 10,
+  qty: 1,
+  status: 'closed',
+  openedAt: d('2026-01-01'),
+  closedAt: d('2026-01-04'),
+  exit: 115,
+  fees: 0,
+  auto: false,
+  strategy: '',
+  notes: '',
+  createdAt: d('2026-01-01'),
+  updatedAt: d('2026-01-04'),
+  legs: [],
+  fills: [],
+  ...over,
+});
+
+Deno.test('closes past what was held are trimmed in the journal and the export alike', () => {
+  const t = withFills({
+    fills: [
+      { kind: 'entry', price: 100, qty: 1, at: d('2026-01-01') },
+      { kind: 'take', price: 110, qty: 0.5, at: d('2026-01-02') },
+      { kind: 'target', price: 120, qty: 2, at: d('2026-01-03') },
+      { kind: 'hand', price: 115, qty: 0.5, at: d('2026-01-04') },
+    ],
+  });
+  assertEquals(pnl(t), 15, 'half taken at 110 and half at 120; nothing more was held');
+  const rows = rowsFor([journalToTax(t)!], 'fifo');
+  assertEquals(rows.map((r) => [close(r.quantity), close(r.gain)]), [[0.5, 5], [0.5, 10]]);
+  assertEquals(close(totalsOf(rows).gain), close(pnl(t)!));
 });

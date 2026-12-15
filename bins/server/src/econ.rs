@@ -27,8 +27,9 @@ use crate::dns::Doh;
 
 const NASDAQ: &str = "https://api.nasdaq.com/api/calendar/economicevents";
 const FED: &str = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm";
-/// Neither answers a client that does not look like a browser.
-const BROWSER: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
+/// MODIFIED by Clover Terminal (feature 4): the honest user agent, never a browser.
+/// If Nasdaq refuses it, the feed stays off and the panel says it is unavailable.
+const UA: &str = concat!("clover-terminal/", env!("CARGO_PKG_VERSION"));
 const TIMEOUT: Duration = Duration::from_secs(15);
 
 /// New York days held either side of today, and how far ahead the FOMC's are shown:
@@ -110,6 +111,11 @@ pub struct Calendar {
     /// A reader asked for today afresh; `wake` cuts the wait before the next look.
     hurry: AtomicBool,
     wake: Notify,
+    /// MODIFIED by Clover Terminal (feature 4): off by default; the user turns
+    /// the online US calendar on in the panel (saved in app_setting).
+    enabled: AtomicBool,
+    /// The feed answered nothing it could read: shown as "calendar feed unavailable".
+    unavailable: AtomicBool,
 }
 
 /// The start of a New York date, as midnight UTC of that date.
@@ -354,15 +360,36 @@ fn merged(book: &Book, today: i64) -> Vec<Event> {
 
 impl Calendar {
     /// Starts reading, for as long as the server runs.
-    pub fn start(doh: &Arc<Doh>) -> anyhow::Result<Arc<Self>> {
-        let http = reqwest::Client::builder().dns_resolver(doh.resolver()).user_agent(BROWSER).timeout(TIMEOUT).build()?;
-        let it = Arc::new(Self { http, book: RwLock::new(Book::default()), hurry: AtomicBool::new(false), wake: Notify::new() });
+    pub fn start(doh: &Arc<Doh>, enabled: bool) -> anyhow::Result<Arc<Self>> {
+        let http = reqwest::Client::builder().dns_resolver(doh.resolver()).user_agent(UA).timeout(TIMEOUT).build()?;
+        let it = Arc::new(Self {
+            http,
+            book: RwLock::new(Book::default()),
+            hurry: AtomicBool::new(false),
+            wake: Notify::new(),
+            enabled: AtomicBool::new(enabled),
+            unavailable: AtomicBool::new(false),
+        });
         tokio::spawn(it.clone().keep());
         Ok(it)
     }
 
+    /// MODIFIED by Clover Terminal (feature 4): turn the online feed on or off.
+    pub fn set_enabled(&self, on: bool) {
+        self.enabled.store(on, Ordering::Relaxed);
+        if on { self.wake.notify_one(); }
+    }
+
     async fn keep(self: Arc<Self>) {
         loop {
+            // MODIFIED by Clover Terminal (feature 4): no network call while the feed is off.
+            if !self.enabled.load(Ordering::Relaxed) {
+                tokio::select! {
+                    () = sleep(TICK) => {}
+                    () = self.wake.notified() => {}
+                }
+                continue;
+            }
             let now = now_ms();
             let days = self.due_days(now);
             let more = days.len() > PER_LOOK;
@@ -414,7 +441,7 @@ impl Calendar {
     async fn read_day(&self, day: i64) {
         // Nasdaq files each US day's events under the following date.
         let asked = async {
-            let response = self.http.get(format!("{NASDAQ}?date={}", iso_date(day + DAY))).header("accept", "application/json, text/plain, */*").header("origin", "https://www.nasdaq.com").header("referer", "https://www.nasdaq.com/").send().await?.error_for_status()?;
+            let response = self.http.get(format!("{NASDAQ}?date={}", iso_date(day + DAY))).header("accept", "application/json, text/plain, */*").send().await?.error_for_status()?;
             let body: Value = serde_json::from_slice(&response.bytes().await?)?;
             nasdaq_day(day, &body).ok_or_else(|| anyhow!("not an answer of Nasdaq's"))
         };
@@ -428,10 +455,12 @@ impl Calendar {
                 held.events = events;
                 held.read = now;
                 held.failed = false;
+                self.unavailable.store(false, Ordering::Relaxed);
             }
             // What was read before stands until a reading replaces it.
             Err(e) => {
                 held.failed = true;
+                self.unavailable.store(true, Ordering::Relaxed);
                 tracing::warn!(day = %iso_date(day), error = %e, "reading the economic calendar");
             }
         }
@@ -464,7 +493,13 @@ impl Calendar {
         let today = new_york_today(now);
         let book = self.book.read().unwrap_or_else(|e| e.into_inner());
         let unread = (-BACK..=AHEAD).filter(|k| book.days.get(&(today + k * DAY)).is_none_or(|held| held.read == 0)).count() + usize::from(book.fed_read == 0);
-        json!({ "events": merged(&book, today), "pending": unread })
+        // MODIFIED by Clover Terminal (feature 4): the panel knows whether the feed is on.
+        json!({
+            "events": if self.enabled.load(Ordering::Relaxed) { merged(&book, today) } else { Vec::new() },
+            "pending": if self.enabled.load(Ordering::Relaxed) { unread } else { 0 },
+            "enabled": self.enabled.load(Ordering::Relaxed),
+            "unavailable": self.enabled.load(Ordering::Relaxed) && self.unavailable.load(Ordering::Relaxed),
+        })
     }
 }
 
@@ -481,6 +516,51 @@ pub async fn calendar(State(state): State<AppState>, Query(ask): Query<Ask>) -> 
         state.econ.hurry();
     }
     Json(state.econ.answer(now_ms()))
+}
+
+/// MODIFIED by Clover Terminal (feature 4): the saved choice, off by default.
+pub async fn load_enabled(pool: &deadpool_postgres::Pool) -> bool {
+    let Ok(client) = pool.get().await else { return false };
+    let got = client.query_opt("SELECT value FROM app_setting WHERE key = 'econ_enabled'", &[]).await;
+    matches!(got, Ok(Some(row)) if row.get::<_, String>(0) == "1")
+}
+
+#[derive(Deserialize)]
+pub struct Enabled {
+    enabled: bool,
+}
+
+/// `GET /api/econ/settings`: whether the online US calendar feed is on.
+pub async fn settings(State(state): State<AppState>) -> Json<Value> {
+    Json(json!({ "enabled": state.econ.enabled.load(Ordering::Relaxed) }))
+}
+
+/// `PUT /api/econ/settings`: turn the online feed on or off. The panel shows
+/// that it contacts api.nasdaq.com and federalreserve.gov.
+pub async fn set_settings(State(state): State<AppState>, Json(body): Json<Enabled>) -> Result<Json<Value>, (axum::http::StatusCode, Json<Value>)> {
+    let pool = state.pool.clone();
+    let flag = if body.enabled { "1" } else { "0" };
+    let saved: Result<(), anyhow::Error> = async {
+        let client = pool.get().await?;
+        client
+            .execute(
+                "INSERT INTO app_setting (key, value, updated_at) VALUES ('econ_enabled', $1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at",
+                &[&flag, &now_ms()],
+            )
+            .await?;
+        Ok(())
+    }
+    .await;
+    match saved {
+        Ok(()) => {
+            state.econ.set_enabled(body.enabled);
+            Ok(Json(json!({ "enabled": body.enabled })))
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "saving the economic calendar setting");
+            Err((axum::http::StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": "the setting could not be saved" }))))
+        }
+    }
 }
 
 #[cfg(test)]

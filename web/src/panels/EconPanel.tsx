@@ -12,6 +12,9 @@ import type { EconPanelState } from '../workspace/model';
 import { patchPanel } from '../workspace/store';
 import { tl, tlf } from '../lib/i18n';
 import { Segmented } from '../components/controls';
+// MODIFIED by Clover Terminal (feature 4): opt-in online feed, local events and file import.
+import { localEvents, newLocalEvent, parseCsv, parseIcs, saveLocalEvents, type Impact, type LocalEvent } from '../lib/local-calendar';
+import { toast } from '../lib/toasts';
 
 const SETTLED_MS = 60_000;
 const WAITING_MS = 15_000;
@@ -35,13 +38,26 @@ export function EconPanel(props: { panel: EconPanelState }) {
   const [pending, setPending] = createSignal(0);
   const [error, setError] = createSignal<string | null>(null);
   const [fresh, setFresh] = createSignal<ReadonlySet<string>>(new Set());
+  // MODIFIED by Clover Terminal (feature 4): feed opt-in state and local calendar.
+  const [feedEnabled, setFeedEnabled] = createSignal(false);
+  const [feedUnavailable, setFeedUnavailable] = createSignal(false);
+  const [local, setLocal] = createSignal<LocalEvent[]>(localEvents());
+  const [manualTitle, setManualTitle] = createSignal('');
+  const [manualDate, setManualDate] = createSignal(new Date().toISOString().slice(0, 10));
+  const [manualTime, setManualTime] = createSignal('');
+  const [manualImpact, setManualImpact] = createSignal<Impact>('medium');
+  const localEcon = createMemo<EconEvent[]>(() =>
+    local().map((e) => ({ at: e.at, day: new Date(e.at).toISOString().slice(0, 10), title: e.title, allDay: e.allDay, core: e.impact === 'high', actual: null, forecast: null, previous: null })),
+  );
+  const localImpact = createMemo(() => new Map(local().map((e) => [`${e.at}|${e.title}`, e.impact])));
+  const combined = createMemo<EconEvent[]>(() => [...(events() ?? []), ...localEcon()]);
   const [now, setNow] = createSignal(Date.now());
   const ticking = setInterval(() => setNow(Date.now()), 1000);
   onCleanup(() => clearInterval(ticking));
   let list!: HTMLDivElement;
 
   const scope = () => props.panel.scope;
-  const shown = createMemo(() => (scope() === 'core' ? (events() ?? []).filter((e) => e.core) : (events() ?? [])));
+  const shown = createMemo(() => (scope() === 'core' ? combined().filter((e) => e.core) : combined()));
   /** How many are out: what moves the line, once a release's time passes, and nothing else. */
   const out = createMemo(() => shown().filter((e) => e.at <= now()).length);
   const today = createMemo(() => dateKey(now()));
@@ -54,6 +70,45 @@ export function EconPanel(props: { panel: EconPanelState }) {
     return nextOf(shown(), untrack(now));
   });
   const waiting = () => (events() ?? []).some((e) => isDue(e, now()));
+  const toggleFeed = async (on: boolean) => {
+    try {
+      await api.setEconSettings(on);
+      setFeedEnabled(on);
+      if (on) await load(true);
+    } catch (e) {
+      toast({ tone: 'warn', title: tl('The calendar setting could not be saved'), body: errorText(e) });
+    }
+  };
+  const addLocal = () => {
+    const title = manualTitle().trim();
+    const date = manualDate().trim();
+    const time = manualTime().trim();
+    const at = Date.parse(`${date}T${time || '00:00'}:00Z`);
+    if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(at)) {
+      toast({ tone: 'warn', title: tl('Add a title and a date (YYYY-MM-DD)') });
+      return;
+    }
+    const next = [...local(), newLocalEvent({ at, title, impact: manualImpact(), allDay: !time })];
+    saveLocalEvents(next);
+    setLocal(localEvents());
+    setManualTitle('');
+  };
+  const importFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = file.name.toLowerCase().endsWith('.csv') ? parseCsv(text) : parseIcs(text);
+      if (parsed.error) {
+        toast({ tone: 'warn', title: tl('Calendar file not imported'), body: parsed.error }, 12000);
+        return;
+      }
+      const next = [...local(), ...parsed.events.map((e) => newLocalEvent(e))];
+      saveLocalEvents(next);
+      setLocal(localEvents());
+      toast({ tone: 'info', title: tlf('Imported {0} events', parsed.events.length), body: parsed.skipped ? tlf('{0} rows skipped', parsed.skipped) : undefined });
+    } catch (e) {
+      toast({ tone: 'warn', title: tl('Calendar file not imported'), body: errorText(e) }, 12000);
+    }
+  };
 
   let answer = '';
   /** The reader has moved the list: what comes in no longer moves it for them, until they press refresh. */
@@ -66,6 +121,8 @@ export function EconPanel(props: { panel: EconPanelState }) {
       const got = await api.econ(fresh);
       if (!alive) return;
       setError(null);
+      setFeedEnabled(got.enabled ?? false);
+      setFeedUnavailable(!!got.unavailable);
       setPending(got.pending);
       const text = JSON.stringify(got.events);
       if (text === answer) return;
@@ -177,6 +234,33 @@ export function EconPanel(props: { panel: EconPanelState }) {
           <Icon name="reset" size={13} />
         </button>
       </div>
+      <div class="ec-controls">
+        <label class="set-check" data-tip="Off by default. When on, the clover server contacts api.nasdaq.com and federalreserve.gov for US releases.">
+          <input type="checkbox" checked={feedEnabled()} onChange={(e) => void toggleFeed(e.currentTarget.checked)} />
+          <span>{tl('Online US calendar (contacts api.nasdaq.com and federalreserve.gov)')}</span>
+        </label>
+        <Show when={feedUnavailable()}>
+          <div class="empty warn">{tl('Calendar feed unavailable. The online feed did not answer. Local events still show.')}</div>
+        </Show>
+        <div class="ec-local">
+          <input class="box" placeholder={tl('Event title')} value={manualTitle()} onInput={(e) => setManualTitle(e.currentTarget.value)} />
+          <input class="box num" type="date" value={manualDate()} onInput={(e) => setManualDate(e.currentTarget.value)} aria-label={tl('Date')} />
+          <input class="box num" type="time" value={manualTime()} onInput={(e) => setManualTime(e.currentTarget.value)} aria-label={tl('Time (UTC, optional)')} />
+          <select class="box" value={manualImpact()} onChange={(e) => setManualImpact(e.currentTarget.value as Impact)} aria-label={tl('Impact')}>
+            <option value="high">{tl('High')}</option>
+            <option value="medium">{tl('Medium')}</option>
+            <option value="low">{tl('Low')}</option>
+          </select>
+          <button class="tb" onClick={addLocal}>{tl('Add event')}</button>
+          <label class="tb">
+            {tl('Import .ics or .csv')}
+            <input type="file" accept=".ics,.csv,text/calendar,text/csv" style={{ display: 'none' }} onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) void importFile(f); e.currentTarget.value = ''; }} />
+          </label>
+        </div>
+        <Show when={!feedEnabled() && local().length === 0}>
+          <div class="empty">{tl('Online calendar is off. Add events by hand or import a local .ics or .csv file.')}</div>
+        </Show>
+      </div>
       <div class="ec-list" ref={list} onWheel={() => (moved = true)} onPointerDown={() => (moved = true)} onTouchStart={() => (moved = true)}>
         <Show
           when={events() !== null}
@@ -226,7 +310,7 @@ export function EconPanel(props: { panel: EconPanelState }) {
               return (
                 <div class="ec-row" classList={{ past: row.past, core: e.core, fresh: fresh().has(keyOf(e)) }} data-tip={tip(e)}>
                   <span class="num ec-t">{e.allDay ? '–' : formatHm(e.at)}</span>
-                  <span class="ec-name">{tl(e.title)}</span>
+                  <span class="ec-name">{tl(e.title)}<Show when={localImpact().get(keyOf(e))}>{(imp) => <span class="dim"> · {tl(imp())}</span>}</Show></span>
                   <span class="num r ec-a" classList={{ above: side > 0, below: side < 0 }}>
                     <Show when={e.actual} fallback={<Show when={isDue(e, now())}><span class="ec-due">{tl('due')}</span></Show>}>
                       <Show when={side !== 0}>

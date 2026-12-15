@@ -37,6 +37,7 @@ import {
 } from '../lib/alerts';
 import { api, errorText, type Alert, type AlertCondition, type AlertKind, type AlertMetric, type AlertScript } from '../lib/api';
 import { useDismiss } from '../lib/dismiss';
+import { snapshotBefore } from '../lib/backup';
 import { ExchangeLogo, exchangeOfVenue } from '../lib/exchanges';
 import { formatPrice } from '../lib/format';
 import { Icon } from '../lib/icons';
@@ -270,13 +271,16 @@ export function AlertsPanel(props: { panel: AlertsPanelState }) {
   const triggered = (n: number) => tlf(n === 1 ? '{0} triggered alert' : '{0} triggered alerts', n);
   const entries = (n: number) => `${n} log ${n === 1 ? 'entry' : 'entries'}`;
   const restartTriggered = run(restartAllAlerts, 'Alerts not restarted');
-  const deleteTriggered = () => {
-    if (confirm(tlf('Delete {0}?', triggered(stopped())))) run(() => clearAlerts('stopped'), 'Alerts not deleted')();
-    else setMenu(false);
+  // MODIFIED by Clover Terminal (feature 1): save a backup before deleting alerts or the log.
+  const deleteTriggered = async () => {
+    if (!confirm(tlf('Delete {0}? A backup is saved first.', triggered(stopped())))) { setMenu(false); return; }
+    await snapshotBefore('before delete alerts');
+    run(() => clearAlerts('stopped'), 'Alerts not deleted')();
   };
-  const clearLog = () => {
-    if (confirm(`Clear ${entries(alertState.log.length)}?`)) run(clearAlertLog, 'Log not cleared')();
-    else setMenu(false);
+  const clearLog = async () => {
+    if (!confirm(`Clear ${entries(alertState.log.length)}? A backup is saved first.`)) { setMenu(false); return; }
+    await snapshotBefore('before clear alert log');
+    run(clearAlertLog, 'Log not cleared')();
   };
 
   return (
@@ -350,8 +354,9 @@ export function AlertsPanel(props: { panel: AlertsPanelState }) {
               <hr />
               <button
                 disabled={!alertState.alerts.length}
-                onClick={() => {
-                  if (!confirm(tlf('Delete all {0} alerts?', alertState.alerts.length))) return;
+                onClick={async () => {
+                  if (!confirm(tlf('Delete all {0} alerts? A backup is saved first.', alertState.alerts.length))) return;
+                  await snapshotBefore('before delete all alerts');
                   run(() => clearAlerts('all'), 'Alerts not deleted')();
                 }}
               >

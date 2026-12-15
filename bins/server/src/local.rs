@@ -138,7 +138,7 @@ fn loopback_origin(origin: &str) -> bool {
 const FORWARDED: [&str; 5] = ["forwarded", "x-forwarded-for", "x-real-ip", "cf-connecting-ip", "true-client-ip"];
 
 /// A request from the machine the server runs on, read strictly (see the module's note).
-fn from_this_machine(peer: SocketAddr, headers: &HeaderMap) -> bool {
+pub fn from_this_machine(peer: SocketAddr, headers: &HeaderMap) -> bool {
     let text = |name: header::HeaderName| headers.get(name).and_then(|v| v.to_str().ok());
     peer.ip().is_loopback()
         && FORWARDED.iter().all(|h| !headers.contains_key(*h))
@@ -196,7 +196,7 @@ pub async fn sign_in(State(state): State<AppState>, ConnectInfo(peer): ConnectIn
 /// from Discord's page.
 pub fn open_without_session(path: &str) -> bool {
     let path = path.strip_prefix("/api").unwrap_or(path);
-    matches!(path, "/health" | "/account" | "/account/local" | "/discord/callback") || path.starts_with("/admin/")
+    matches!(path, "/health" | "/account" | "/account/local" | "/discord/callback" | "/backups/local") || path.starts_with("/admin/")
 }
 
 /// `401` with the flag the page acts on: it asks the server for a session.

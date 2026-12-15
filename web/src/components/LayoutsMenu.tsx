@@ -11,6 +11,7 @@
 import { createResource, For, Show } from 'solid-js';
 import { setOverlay } from '../app/ui';
 import { api, errorText } from '../lib/api';
+import { snapshotBefore } from '../lib/backup';
 import { Icon } from '../lib/icons';
 import { session } from '../lib/owner';
 import { formatDateTime } from '../lib/timezone';
@@ -73,9 +74,11 @@ export function LayoutsMenu(props: { onClose?(): void; inSettings?: boolean }) {
     }
   };
 
+  // MODIFIED by Clover Terminal (feature 1): save a backup before deleting a saved layout.
   const remove = async (id: string, name: string) => {
-    if (!confirm(tlf('Delete {0}? The layout in use stays as it is.', name))) return;
+    if (!confirm(tlf('Delete {0}? The layout in use stays as it is. A backup is saved first.', name))) return;
     try {
+      await snapshotBefore('before delete layout');
       await api.deleteLayout(id);
       void refetch();
     } catch (e) {
@@ -92,9 +95,10 @@ export function LayoutsMenu(props: { onClose?(): void; inSettings?: boolean }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1_000);
   };
 
+  // MODIFIED by Clover Terminal (feature 1): save a backup before importing a layout.
   const importFile = (file: File | undefined) => {
     if (!file) return;
-    void file.text().then((text) => {
+    void file.text().then(async (text) => {
       let next: WorkspaceDoc | null = null;
       try {
         next = validate(JSON.parse(text));
@@ -105,7 +109,8 @@ export function LayoutsMenu(props: { onClose?(): void; inSettings?: boolean }) {
         toast({ tone: 'warn', title: tlf('{0} is not a clover layout', file.name), body: 'Export one from Layouts to see what a layout file holds.' });
         return;
       }
-      if (!confirm(tlf('Open {0} from {1}? The layout in use is replaced; save it first to keep it.', next.name, file.name))) return;
+      if (!confirm(tlf('Open {0} from {1}? The layout in use is replaced; save it first to keep it. A backup is saved first.', next.name, file.name))) return;
+      await snapshotBefore('before layout import');
       take(next);
       done();
     });

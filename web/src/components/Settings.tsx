@@ -940,6 +940,9 @@ function LanguageRow() {
 }
 
 function GeneralSection() {
+  // MODIFIED by Clover Terminal: DNS-over-HTTPS setting (default on).
+  const [doh, setDoh] = createSignal(true);
+  onMount(() => { void api.networkDoh().then((r) => setDoh(r.enabled)).catch(() => {}); });
   return (
     <>
       <h2>{tl('General')}</h2>
@@ -967,6 +970,16 @@ function GeneralSection() {
               )}
             </For>
           </select>
+        </Row>
+        <Row label={tl('DNS-over-HTTPS')} tip={tl('Looks up exchange names over HTTPS at 1.1.1.1 and 8.8.8.8 when the local lookup is blocked. Off: the system resolver only.')}>
+          <label class="set-check">
+            <input type="checkbox" checked={doh()} onChange={async (e) => {
+              const on = e.currentTarget.checked;
+              try { await api.setNetworkDoh(on); setDoh(on); }
+              catch (err) { toast({ tone: 'warn', title: tl('The setting could not be saved'), body: errorText(err) }); }
+            }} />
+            <span>{doh() ? tl('On') : tl('Off')}</span>
+          </label>
         </Row>
         <Row label="Mouse wheel zoom" tip="How a notch of a mouse wheel zooms a chart: at once, a step a notch, or eased out over a fifth of a second. A trackpad and a pinch are smooth either way.">
           <select class="box wide" onChange={(e) => setSmoothZoom(e.currentTarget.value === 'smooth')}>
@@ -1098,9 +1111,11 @@ function BrowserFootprints() {
   };
   refresh();
   const total = () => (used() ?? []).reduce((sum, m) => sum + m.bytes, 0);
-  const remove = (market?: string) => {
+  // MODIFIED by Clover Terminal (feature 1): save a backup before deleting footprints.
+  const remove = async (market?: string) => {
     const what = market ? tlf("{0} ({1})'s footprint", symbolOf(market), venueLabel(market)) : tl('every footprint');
-    if (!confirm(tlf("Delete {0} recorded in this browser? This cannot be undone; the server's own markets are not touched.", what))) return;
+    if (!confirm(tlf("Delete {0} recorded in this browser? This cannot be undone; the server's own markets are not touched. A backup is saved first.", what))) return;
+    await snapshotBefore('before delete footprints');
     if (!market) void import('../engine/heat-store').then((h) => h.forgetHeat());
     void forgetRecorded(market).then(refresh);
   };
@@ -1183,9 +1198,11 @@ function BrowserHistory() {
       .catch(() => setKept([]));
   refresh();
   const total = () => (kept() ?? []).reduce((sum, m) => sum + m.bytes, 0);
-  const remove = (market?: string) => {
+  // MODIFIED by Clover Terminal (feature 1): save a backup before deleting candle history.
+  const remove = async (market?: string) => {
     const what = market ? tlf('{0} ({1})', symbolOf(market), venueLabel(market)) : tl('every market');
-    if (!confirm(tlf('Delete the candle history of {0} kept in this browser? Charts fetch it again from the exchange.', what))) return;
+    if (!confirm(tlf('Delete the candle history of {0} kept in this browser? Charts fetch it again from the exchange. A backup is saved first.', what))) return;
+    await snapshotBefore('before delete candle history');
     void store()
       .then((c) => c.forget(market))
       .then(() => import('../lib/history-fill'))

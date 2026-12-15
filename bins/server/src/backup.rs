@@ -5,7 +5,9 @@
 
 use std::path::{Path as FsPath, PathBuf};
 
-use axum::extract::{Path, State};
+use axum::extract::{ConnectInfo, Path, State};
+use axum::http::HeaderMap;
+use std::net::SocketAddr;
 use axum::http::StatusCode;
 use axum::Json;
 use serde_json::{json, Map, Value};
@@ -300,7 +302,7 @@ async fn restore_doc(pool: &deadpool_postgres::Pool, data: &FsPath, doc: &Value)
         let rows_text = serde_json::to_string(&rows).map_err(|e| e.to_string())?;
         tx.execute(format!("DELETE FROM {table}").as_str(), &[]).await.map_err(|e| format!("{table}: {e}"))?;
         tx.execute(
-            format!("INSERT INTO {table} SELECT * FROM json_populate_recordset(NULL::{table}, $1::json)").as_str(),
+            format!("INSERT INTO {table} SELECT * FROM json_populate_recordset(NULL::{table}, $1::text::json)").as_str(),
             &[&rows_text],
         )
         .await
@@ -466,5 +468,33 @@ mod tests {
         let mut damaged = good.clone();
         damaged["checksum"] = json!("00");
         assert!(parse_and_check(&damaged, 65).unwrap_err().contains("damaged"));
+    }
+}
+
+/// MODIFIED by Clover Terminal (feature 1): local-only snapshot asked by the
+/// native app on quit (once a day) and before an app update. Loopback only,
+/// with the page's own origin and Host headers checked like the local sign-in.
+pub async fn local_snapshot(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<CreateBody>,
+) -> Reply {
+    if state.local.is_none() || !crate::local::from_this_machine(peer, &headers) {
+        return fail(StatusCode::FORBIDDEN, "only the app on this machine may ask for this snapshot");
+    }
+    let reason = match body.reason.as_deref() {
+        Some("before update") => "before update",
+        _ => "quit",
+    };
+    if reason == "quit" {
+        let today = (now_ms() / DAY) * DAY;
+        if list_files(&state.data.root()).iter().any(|(_, created, _)| *created >= today) {
+            return Ok(Json(json!({ "skipped": true })));
+        }
+    }
+    match create_snapshot(&state.pool, &state.data.root(), reason, false).await {
+        Ok(meta) => Ok(Json(json!({ "backup": meta }))),
+        Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
     }
 }

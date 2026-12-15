@@ -25,8 +25,14 @@ import Sparkle
 /// Automatic checks: ask on first launch. SUEnableAutomaticChecks is false
 /// in the plist, so Sparkle does not check on its own until the user opts
 /// in through Preferences. The Check for Updates… menu item always works.
-final class Updater: NSObject {
+final class Updater: NSObject, SPUUpdaterDelegate {
     private var controller: SPUStandardUpdaterController?
+    /// MODIFIED by Clover Terminal: called before Sparkle installs an update, to save a backup first.
+    var beforeInstall: (() -> Void)?
+
+    func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
+        beforeInstall?()
+    }
 
     /// The persisted on/off state. Default: off (ask on first launch via
     /// the menu item; Sparkle's own prompt is not forced).
@@ -46,7 +52,7 @@ final class Updater: NSObject {
     func start() {
         let controller = SPUStandardUpdaterController(
             startingUpdater: true,
-            updaterDelegate: nil,
+            updaterDelegate: self,
             userDriverDelegate: nil)
         self.controller = controller
         controller.updater.automaticallyChecksForUpdates = Self.automaticChecksEnabled

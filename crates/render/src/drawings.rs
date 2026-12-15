@@ -1547,6 +1547,16 @@ pub fn paint(frame: &mut Frame, d: &Placed<'_>, plot: Rect, theme: &Theme) {
             if kind != DrawingKind::Horizontal {
                 stroke(frame, (a.0, plot.y), (a.0, plot.bottom()), width, color, dash);
             }
+            // MODIFIED by Clover Terminal (feature 4): a vertical marker may carry a label at the top.
+            if kind == DrawingKind::Vertical {
+                if let Some(text) = &d.shape.label {
+                    let bg = style.text_bg.unwrap_or(theme.background);
+                    let fg = style.text_color.unwrap_or(color.contrast_text());
+                    if a.0 + 8.0 < plot.right() {
+                        frame.text(a.0 + 4.0, plot.bottom() - 12.0, text.clone(), fg, Align::Left, Baseline::Middle, font, Some(bg), Some(plot));
+                    }
+                }
+            }
             if style.label_right && kind == DrawingKind::Horizontal {
                 // Name and price as one, at the right end, by the price axis.
                 let text = match (&d.shape.label, style.price_labels) {

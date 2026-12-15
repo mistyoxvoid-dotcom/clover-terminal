@@ -6,6 +6,8 @@
  */
 import { batch, createEffect, createMemo, createSignal, For, type JSX, on, onCleanup, onMount, Show, untrack } from 'solid-js';
 import { lazy } from '../lib/lazy';
+import { snapshotBefore } from '../lib/backup';
+import { calendarMarkers, fundingMarkers, fundingMarkersOn, calendarMarkersOn, toggleCalendarMarkers, toggleFundingMarkers, timelineShapes, type CalendarMarker, type FundingMarker } from '../lib/chart-timeline';
 import { pricePick, armedTool, chartControllers, chartView, setChartView, controllersChanged, covered, drawingsChanged, layersOpen, liveShapes, setLiveShapes, magnet, mobile, ready, setArmedTool, setControllersChanged, setDrawingsChanged, setLayersOpen, setMobileMenu, setOverlay, setShownPattern, setShownTrades, setStudyEditing, sharedRail, shownPattern, type ShownPattern, shownTrades, type ShownTrades, smoothZoom, studyEditing } from '../app/ui';
 import { forgetChart, isConnected, reportChartLive } from '../lib/connectivity';
 import { Brand } from '../components/Brand';
@@ -313,6 +315,23 @@ export function ChartPanel(props: { panel: ChartPanelState; training?: TrainingC
   /** On a touch screen, the pane whose buttons are open: each folds behind one, so its legend keeps the room. */
   const [toolsOpen, setToolsOpen] = createSignal<string | null>(null);
   const [status, setStatus] = createSignal<ChartStatus>({ loading: true, error: null, bars: 0, source: null, live: 'off', relayed: false, exhausted: false });
+  // MODIFIED by Clover Terminal (feature 4): funding settlement and calendar markers.
+  const [timelineFunding, setTimelineFunding] = createSignal<FundingMarker[]>([]);
+  const [timelineCalendar, setTimelineCalendar] = createSignal<CalendarMarker[]>([]);
+  createEffect(() => {
+    const wantFunding = fundingMarkersOn();
+    const wantCalendar = calendarMarkersOn();
+    const m = market();
+    if (!wantFunding && !wantCalendar) return;
+    const ctl = new AbortController();
+    if (wantFunding) {
+      fundingMarkers(m, ctl.signal).then((list) => setTimelineFunding(list)).catch(() => {});
+    }
+    if (wantCalendar) {
+      calendarMarkers(ctl.signal).then((list) => setTimelineCalendar(list)).catch(() => {});
+    }
+    onCleanup(() => ctl.abort());
+  });
   const [cursor, setCursor] = createSignal('crosshair');
   // The tool armed is every chart's: picked on a rail, it draws on whichever chart is clicked next.
   const tool = armedTool;
@@ -1034,6 +1053,8 @@ export function ChartPanel(props: { panel: ChartPanelState; training?: TrainingC
         ...(view.hidePositions ? [] : (traded()?.parts ?? [])).map((d, i) => ({ id: -3_000_000 - i, ...d, style: { ...d.style, locked: true } })),
         // The order system's lines that a drag acts on stay unlocked (`live`); the rest the pointer passes through.
         ...(props.training?.overlay() ?? (view.hidePositions ? [] : liveShapes()[market()]) ?? []).map((d, i) => ({ id: -2_000_000 - i, ...d, style: { ...d.style, locked: !d.style.live } })),
+        // Funding settlement and calendar event markers, drawn but never saved.
+        ...timelineShapes(timelineFunding(), timelineCalendar(), price()?.price ?? 1).map((d, i) => ({ id: -4_000_000 - i, ...d, style: { ...d.style, locked: true } })),
       ],
     });
   });
@@ -1449,17 +1470,22 @@ export function ChartPanel(props: { panel: ChartPanelState; training?: TrainingC
     if (n === 0) return;
     // No browser dialog to ask first (some windows answer those with "no" unseen):
     // it is undone in one tap instead, from the notice or Undo.
+    let saved = false;
     if (record) {
       history.record({ kind: 'clear', items: list.map((d) => ({ ref: history.ref(d.id), drawing: d })) });
       writePref(clearedKey(), JSON.stringify({ at: Date.now(), list: list.map((d) => ({ kind: d.kind, points: d.points, label: d.label, style: d.style, timeframe: d.timeframe })) }));
       setClearedTick((n) => n + 1);
-      toast({ tone: 'info', title: tlf('{0} drawings cleared on {1}', n, symbolOf(market())), body: tl('Every timeframe · tap here to bring them back'), action: () => void undo() }, 8_000);
+      // MODIFIED by Clover Terminal (feature 1): save a backup before clearing the drawings.
+      saved = (await snapshotBefore('before clear drawings')) !== null;
     }
     setDrawings([]);
     setSelected(null);
     const [m, kind] = [market(), chartKind()];
     try {
       await api.clearDrawings(m, timeframe(), kind);
+      if (record) {
+        toast({ tone: 'info', title: tlf('{0} drawings cleared on {1}', n, symbolOf(market())), body: saved ? tl('A backup was saved. Every timeframe · tap here to bring them back') : tl('Every timeframe · tap here to bring them back'), action: () => void undo() }, 8_000);
+      }
       setDrawError(null);
       tellCharts(m, kind, {});
     } catch (e) {
@@ -1865,6 +1891,15 @@ export function ChartPanel(props: { panel: ChartPanelState; training?: TrainingC
                 <button class="tb heat-btn" classList={{ on: heatOn() }} onPointerDown={(e) => e.stopPropagation()} onClick={() => (heatOn() ? setHeatMenu((v) => !v) : patchPanel(id, { heat: true }))}>
           <Icon name="flame" size={13} />
           <span class="tb-word">{tl('Heatmap')}</span>
+        </button>
+        {/* Funding settlement markers and calendar event markers, same overlay style as Heatmap. */}
+        <button class="tb heat-btn" classList={{ on: fundingMarkersOn() }} data-tip="Funding settlement markers: the rate every 8 hours, coloured on the funding heat scale" aria-label={tl('Funding events')} onPointerDown={(e) => e.stopPropagation()} onClick={() => toggleFundingMarkers()}>
+          <Icon name="flame" size={13} />
+          <span class="tb-word">{tl('Funding events')}</span>
+        </button>
+        <button class="tb heat-btn" classList={{ on: calendarMarkersOn() }} data-tip="Calendar event markers: your local events and, when enabled, the online US calendar" aria-label={tl('Calendar')} onPointerDown={(e) => e.stopPropagation()} onClick={() => toggleCalendarMarkers()}>
+          <Icon name="alarm" size={13} />
+          <span class="tb-word">{tl('Calendar')}</span>
         </button>
         </Show>
         </Show>

@@ -487,6 +487,124 @@ mod tests {
         damaged["checksum"] = json!("00");
         assert!(parse_and_check(&damaged, 65).unwrap_err().contains("damaged"));
     }
+
+    // Regression test for the backup bug where every backup held 0 rows:
+    // dump_table read the json_agg column as text, the conversion failed,
+    // and the table was silently stored as empty. This test puts one row in
+    // every included table, backs up, and fails unless every row count in
+    // the backup file matches the source database. It needs a Postgres at
+    // DATABASE_URL (run with `cargo test -- --ignored`), like the account
+    // tests. The rows use owner `zzbak-owner` and are deleted again at the
+    // end, so the test can run against a throwaway database.
+    const TEST_OWNER: &str = "zzbak-owner";
+
+    async fn seed_every_table(client: &tokio_postgres::Client) {
+        let seed: &[(&str, &str)] = &[
+            ("workspace", "INSERT INTO workspace (id,name,doc,owner) VALUES ('zzbak-ws','t','{}','zzbak-owner')"),
+            ("drawing", "INSERT INTO drawing (market,timeframe,kind,points,owner) VALUES ('binance-perp:BTCUSDT','1h','line','[{\"time\":1,\"price\":1}]','zzbak-owner')"),
+            ("alert", "INSERT INTO alert (owner,market,condition,price,created_at) VALUES ('zzbak-owner','binance-perp:BTCUSDT','greater',100,1)"),
+            ("alert_log", "INSERT INTO alert_log (owner,alert_id,market,condition,price,time,value) SELECT 'zzbak-owner',id,market,condition,price,2,price FROM alert WHERE owner='zzbak-owner'"),
+            ("journal_trade", "INSERT INTO journal_trade (owner,market,side,start_at,entry,stop,target,risk,qty,created_at,updated_at,checked_until) VALUES ('zzbak-owner','binance-perp:BTCUSDT','long',1,1,1,1,1,1,1,1,1)"),
+            ("journal_review", "INSERT INTO journal_review (owner,week,answers,saved_at) VALUES ('zzbak-owner','2026-W01','{}',1)"),
+            ("frost_script", "INSERT INTO frost_script (id,owner,name,source,checks,created_at,updated_at) VALUES ('zzbak-fs','zzbak-owner','t','',false,1,1)"),
+            ("training_account", "INSERT INTO training_account (owner,run,wallet,started_at) VALUES ('zzbak-owner',1,1000,1)"),
+            ("training_order", "INSERT INTO training_order (owner,symbol,side,price,qty,created_at) VALUES ('zzbak-owner','BTCUSDT','long',1,1,1)"),
+            ("training_position", "INSERT INTO training_position (owner,symbol,side,qty,entry,leverage,margin,opened_at,peak) VALUES ('zzbak-owner','BTCUSDT','long',1,1,1,1,1,1)"),
+            ("training_trade", "INSERT INTO training_trade (owner,run,symbol,side,qty,entry,exit,leverage,margin,pnl,fees,funding,reason,opened_at,closed_at) VALUES ('zzbak-owner',1,'BTCUSDT','long',1,1,1,1,1,0,0,0,'t',1,1)"),
+            ("indicator_favourite", "INSERT INTO indicator_favourite (owner,kind,added_at) VALUES ('zzbak-owner','rsi',1)"),
+            ("flow_watch", "INSERT INTO flow_watch (owner,market,threshold_usd) VALUES ('zzbak-owner','binance-perp:BTCUSDT',100)"),
+            ("flow_follow", "INSERT INTO flow_follow (owner,coin,added_at) VALUES ('zzbak-owner','BTC',1)"),
+            ("signal_watch", "INSERT INTO signal_watch (owner,notify) VALUES ('zzbak-owner',true)"),
+        ];
+        assert_eq!(seed.len(), USER_TABLES.len(), "the test must seed every included table");
+        for (table, sql) in seed {
+            assert!(USER_TABLES.contains(table), "unknown table {table}");
+            client.execute(*sql, &[]).await.unwrap_or_else(|e| panic!("seed {table}: {e}"));
+        }
+    }
+
+    async fn clean_test_rows(client: &tokio_postgres::Client) {
+        for table in USER_TABLES {
+            // Tables keyed by owner, plus the two text-id tables by id.
+            let _ = client.execute(&format!("DELETE FROM {table} WHERE owner = '{TEST_OWNER}'"), &[]).await;
+        }
+        let _ = client.execute("DELETE FROM workspace WHERE id = 'zzbak-ws'", &[]).await;
+        let _ = client.execute("DELETE FROM frost_script WHERE id = 'zzbak-fs'", &[]).await;
+    }
+
+    async fn source_counts(client: &tokio_postgres::Client) -> Vec<(String, i64)> {
+        let mut out = Vec::new();
+        for table in USER_TABLES {
+            let n: i64 = client.query_one(&format!("SELECT count(*) FROM {table}"), &[]).await.unwrap().get(0);
+            out.push((table.to_string(), n));
+        }
+        out
+    }
+
+    fn test_pool() -> deadpool_postgres::Pool {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+        deadpool_postgres::Config { url: Some(url), ..Default::default() }
+            .create_pool(Some(deadpool_postgres::Runtime::Tokio1), tokio_postgres::NoTls)
+            .unwrap()
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a Postgres at DATABASE_URL"]
+    async fn backup_file_holds_every_row() {
+        let pool = test_pool();
+        let data = std::env::temp_dir().join(format!("clover-backup-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let client = pool.get().await.unwrap();
+        clean_test_rows(&client).await;
+        seed_every_table(&client).await;
+        let before = source_counts(&client).await;
+        for (table, n) in &before {
+            assert!(*n >= 1, "{table} has no seeded row");
+        }
+        let meta = create_snapshot(&pool, &data, "test", false).await.unwrap();
+        let name = meta.get("name").and_then(Value::as_str).expect("snapshot name").to_string();
+        let text = std::fs::read_to_string(dir_of(&data).join(&name)).unwrap();
+        let doc: Value = serde_json::from_str(&text).unwrap();
+        for (table, want) in &before {
+            let rows = doc.pointer(&format!("/payload/{table}")).and_then(Value::as_array);
+            let got = rows.map(Vec::len);
+            assert_eq!(got.as_ref().map(|v| *v as i64), Some(*want), "backup row count for {table}");
+            let listed = doc.get("included").and_then(Value::as_array).and_then(|a| a.iter().find(|x| x.get("table").and_then(Value::as_str) == Some(table.as_str()))).and_then(|x| x.get("rows")).and_then(Value::as_i64);
+            assert_eq!(listed, Some(*want), "manifest row count for {table}");
+        }
+        clean_test_rows(&client).await;
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs a Postgres at DATABASE_URL"]
+    async fn restore_round_trip_matches_counts() {
+        let pool = test_pool();
+        let data = std::env::temp_dir().join(format!("clover-restore-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let client = pool.get().await.unwrap();
+        clean_test_rows(&client).await;
+        seed_every_table(&client).await;
+        let before = source_counts(&client).await;
+        let meta = create_snapshot(&pool, &data, "test", false).await.unwrap();
+        let name = meta.get("name").and_then(Value::as_str).expect("snapshot name").to_string();
+        let text = std::fs::read_to_string(dir_of(&data).join(&name)).unwrap();
+        let doc: Value = serde_json::from_str(&text).unwrap();
+        // Wipe every included table, then restore, then compare counts.
+        for table in USER_TABLES {
+            client.execute(&format!("DELETE FROM {table}"), &[]).await.unwrap();
+        }
+        let restored = restore_doc(&pool, &data, &doc).await.unwrap();
+        let after = source_counts(&client).await;
+        assert_eq!(after, before, "counts after restore must match counts before backup");
+        let listed = restored.get("restored").and_then(Value::as_array).cloned().unwrap_or_default();
+        for (table, want) in &before {
+            let got = listed.iter().find(|x| x.get("table").and_then(Value::as_str) == Some(table.as_str())).and_then(|x| x.get("rows")).and_then(Value::as_i64);
+            assert_eq!(got, Some(*want), "restored row count for {table}");
+        }
+        clean_test_rows(&client).await;
+        let _ = std::fs::remove_dir_all(&data);
+    }
 }
 
 /// MODIFIED by Clover Terminal (feature 1): local-only snapshot asked by the

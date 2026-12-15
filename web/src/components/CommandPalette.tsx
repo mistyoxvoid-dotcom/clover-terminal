@@ -31,7 +31,9 @@ export function CommandPalette(props: { commands: Command[]; onClose(): void }) 
     if (words.length === 0) return props.commands;
     return props.commands.filter((c) => {
       const text = `${c.group} ${c.label} ${tl(c.group)} ${tl(c.label)} ${c.hint ?? ''}`.toLowerCase();
-      return words.every((w) => text.includes(w));
+      // A word also matches in its other number: "signals" finds Signal, "alert" finds Alerts.
+      const hit = (w: string) => text.includes(w) || text.includes(w.replace(/s$/, '')) || text.includes(w.replace(/es$/, '')) || text.includes(`${w}s`);
+      return words.every(hit);
     });
   });
   createEffect(on(query, () => setCursor(0), { defer: true }));

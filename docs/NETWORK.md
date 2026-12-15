@@ -95,3 +95,8 @@ Read from the server, recorder and web bundle, and observed with `lsof` on the r
 Notes:
 - The economic calendar was previously fetched unconditionally at boot with a spoofed browser user agent. It is now opt-in, OFF by default, sends `clover-terminal/<version>` with no origin/referer spoofing, and shows "Calendar feed unavailable" when the server cannot read it. Nasdaq's terms have not been confirmed to allow this use; the risk is stated at the checkbox.
 - No outbound contact includes user data beyond the watched market symbols and version user agent. Keychain values and the trading-key vault never leave the Mac.
+
+## Additions (2026-12-15, second pass)
+- DNS-over-HTTPS (`https://1.1.1.1/dns-query`, `https://8.8.8.8/resolve`) is now a setting: Settings → General → **DNS-over-HTTPS**, saved in `app_setting` (`doh_enabled`). Default: on. Off means the system resolver is used for exchange names too. API: `GET/PUT /api/network/doh`.
+- The `https://tradoorterminal.com/api` comparison path and the `TRADOOR_HISTORY_KEY` environment name were removed from the shipped server. The manual `import-history fetch` CLI keeps Coinalyze with a key the user supplies in `CLOVER_HISTORY_KEY` (never on automatically).
+- `macos/brand-check.py` now fails on any hostname containing `tradoor`, in text and in binaries, even inside a permitted credit.

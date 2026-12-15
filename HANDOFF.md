@@ -524,3 +524,10 @@ Create a read-only Hyperliquid API key/agent (no trade permission) in the Trade 
 2. Add pre-delete snapshot calls to remaining destructive buttons and layout import/update.
 3. Add funding/calendar chart markers (engine/WASM) or document clearly as not implemented.
 4. Split shared integration edits into clean per-feature commits if required; run brand-check output capture and final smoke tests (Layouts menu, hotkey, notifications, correlation, library, quit).
+
+## Second pass (2026-12-15)
+- Feature 4 chart markers implemented (see docs/FEATURES.md). Live test found and fixed three issues: colour strings had to be hex for the engine, funding fetch used wrong `readHeat()`/`isLight()` call signatures, marker anchor price must be inside the view (uses last price). Funding markers now show in the running app (screenshot in docs/screenshots/qa).
+- Feature 1: restore SQL fixed (`$1::text::json`) after live API test failed; rebuild and live retest needed. All pre-delete hooks + native quit/update snapshots added. Backup local endpoint is open-without-session but only accepts loopback requests with loopback Origin/Host and local mode.
+- Item 5: removed tradoorterminal API comparison + TRADOOR_HISTORY_KEY (now CLOVER_HISTORY_KEY for manual Coinalyze import); brand-check hostname rule added; DoH setting added.
+- Still not live-tested: Feature 2 offline/fullscreen/resize; Feature 3 clover:// open/closed; Feature 5 Portfolio/Tax UI; Feature 4 manual add and .ics/.csv import + failure state; Feature 1 Settings Backups UI, wipe/restore counts, solve restore retest; earlier smoke tests. `docs/QA-REPORT.md` lists every unrun item.
+- Test helpers: launch test app with `CLOVER_DATA_DIR=/tmp/clover-qa-data CLOVER_EPHEMERAL_WEB=1 "<app>/Contents/MacOS/Clover"` through a persistent process runner (a plain `&` dies with the shell). Throwaway DB psql port was 8001 and server 8000 while the real app ran on 5438/8080.

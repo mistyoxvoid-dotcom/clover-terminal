@@ -34,6 +34,18 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- MODIFIED by Clover Terminal (feature 3): clover:// URL scheme fallback for Shortcuts/Siri. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.cloverterminal.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>clover</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSHumanReadableCopyright</key>
 	<string>Clover Terminal. Built on Tradoor Terminal by rsalianto; GNU AGPL-3.0. See Credits.</string>
 	<key>NSPrincipalClass</key>

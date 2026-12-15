@@ -117,8 +117,13 @@ async fn schema_version(client: &tokio_postgres::Client) -> i64 {
 async fn dump_table(client: &tokio_postgres::Client, table: &str) -> Result<Vec<Value>, String> {
     let sql = format!("SELECT COALESCE(json_agg(row_to_json(t)), '[]'::json) FROM (SELECT * FROM {table}) t");
     let row = client.query_one(sql.as_str(), &[]).await.map_err(|e| format!("{table}: {e}"))?;
-    let text: String = row.try_get::<_, String>(0).unwrap_or_else(|_| "[]".into());
-    serde_json::from_str(&text).map_err(|e| format!("{table}: {e}"))
+    // The column is json, not text: read it as a Value or the conversion fails
+    // and the table would be dumped as empty.
+    let value: Value = row.try_get::<_, Value>(0).unwrap_or_else(|_| Value::Array(vec![]));
+    Ok(match value {
+        Value::Array(rows) => rows,
+        _ => vec![],
+    })
 }
 
 /// A manifest summary of one backup file, or None when it is not readable.
@@ -308,15 +313,28 @@ async fn restore_doc(pool: &deadpool_postgres::Pool, data: &FsPath, doc: &Value)
         .await
         .map_err(|e| format!("{table}: {e}"))?;
         counts.push(json!({ "table": table, "rows": rows.as_array().map(|a| a.len()).unwrap_or(0) }));
-        // Keep the id sequence ahead of the restored rows.
-        if let Ok(Some(row)) = tx.query_opt(&format!("SELECT pg_get_serial_sequence('{table}', 'id')"), &[]).await {
-            if let Some(seq) = row.get::<_, Option<String>>(0) {
-                let _ = tx
-                    .execute(
-                        format!("SELECT setval($1, COALESCE((SELECT max(id) FROM {table}), 0) + 1, false)").as_str(),
-                        &[&seq],
-                    )
-                    .await;
+        // Keep an integer id sequence ahead of the restored rows. Some tables
+        // have no `id` column and some use a text id, so check first: an error
+        // here would abort the whole restore transaction.
+        let has_id = tx
+            .query_opt(
+                "SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass($1) AND attname = 'id' AND attnum > 0 AND NOT attisdropped",
+                &[&table],
+            )
+            .await
+            .ok()
+            .flatten()
+            .is_some();
+        if has_id {
+            if let Ok(Some(row)) = tx.query_opt("SELECT pg_get_serial_sequence($1, 'id')", &[&table]).await {
+                if let Some(seq) = row.get::<_, Option<String>>(0) {
+                    let _ = tx
+                        .execute(
+                            format!("SELECT setval($1, COALESCE((SELECT max(id) FROM {table}), 0) + 1, false)").as_str(),
+                            &[&seq],
+                        )
+                        .await;
+                }
             }
         }
     }

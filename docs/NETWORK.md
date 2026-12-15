@@ -100,3 +100,7 @@ Notes:
 - DNS-over-HTTPS (`https://1.1.1.1/dns-query`, `https://8.8.8.8/resolve`) is now a setting: Settings → General → **DNS-over-HTTPS**, saved in `app_setting` (`doh_enabled`). Default: on. Off means the system resolver is used for exchange names too. API: `GET/PUT /api/network/doh`.
 - The `https://tradoorterminal.com/api` comparison path and the `TRADOOR_HISTORY_KEY` environment name were removed from the shipped server. The manual `import-history fetch` CLI keeps Coinalyze with a key the user supplies in `CLOVER_HISTORY_KEY` (never on automatically).
 - `macos/brand-check.py` now fails on any hostname containing `tradoor`, in text and in binaries, even inside a permitted credit.
+
+## Update (2026-12-15, latest pass)
+- DNS-over-HTTPS is listed here as required: the server resolves exchange names via `https://1.1.1.1/dns-query` and `https://8.8.8.8/resolve`. This can be turned off in Settings → General → **DNS-over-HTTPS** (saved as `app_setting.doh_enabled`, default on); turning it off means the system resolver is used instead. API: `GET/PUT /api/network/doh`.
+- The About panel source URL and the Help → Source Code item currently point at a placeholder (`https://example.invalid/clover-terminal`); they are replaced with the real Clover repository URL before shipping (see `docs/RELEASING.md`). No network call is made to the placeholder in normal use.

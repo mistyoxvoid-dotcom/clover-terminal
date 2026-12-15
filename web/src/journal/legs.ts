@@ -98,8 +98,12 @@ export interface Figures {
 }
 
 export function figures(entry: number, stop: number, target: number, coins: number, legs: readonly DrawnLeg[], dir: number): Figures {
-  const per = Math.abs(entry - stop);
-  return { loss: Math.max(0, -runTo(entry, stop, coins, legs, dir)), gain: Math.max(0, runTo(entry, target, coins, legs, dir)), rr: per > 0 ? Math.abs(target - entry) / per : 0, value: coins * entry };
+  // The reward over the risk the legs make: at a cut the risk is smaller, at an
+  // add larger, than the bare stop distance says, and the gain is what running
+  // to the target with them filled makes — so gain over loss, not the distances.
+  const loss = Math.max(0, -runTo(entry, stop, coins, legs, dir));
+  const gain = Math.max(0, runTo(entry, target, coins, legs, dir));
+  return { loss, gain, rr: loss > 0 ? gain / loss : 0, value: coins * entry };
 }
 
 /** Money as a field shows it: cents, or a few figures below a dollar. */

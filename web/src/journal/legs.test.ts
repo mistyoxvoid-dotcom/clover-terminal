@@ -83,7 +83,9 @@ Deno.test('with legs drawn the loss is at most what the stop costs with them fil
   const adds = [{ kind: 'add' as const, price: 95, percent: 100 }];
   assertEquals(figures(100, 90, 120, 1, adds, 1).loss, 15, 'one more coin from 95 to 90');
   assertEquals(lossPerCoin(100, 90, adds, 1), 15);
+  assertEquals(figures(100, 90, 120, 1, adds, 1).rr, 4 / 3, 'the reward over the risk the add makes');
   assertEquals(figures(100, 90, 120, 1, [{ kind: 'cut', price: 95, percent: 50 }], 1).loss, 7.5);
+  assertEquals(figures(100, 90, 120, 1, [{ kind: 'cut', price: 95, percent: 50 }], 1).rr, 8 / 3, 'a cut halves the risk, so the reward over it doubles');
 });
 
 Deno.test('money in a field keeps its cents, or a few figures below a dollar', () => {

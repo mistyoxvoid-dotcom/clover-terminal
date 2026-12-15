@@ -1618,7 +1618,7 @@ function BackupsSection() {
         <Row label={tl('Market data')} tip={tlf('Re-fetchable candle and funding history, about {0}', list() ? kb(list()!.marketBytes) : '…')}>
           <label class="set-check">
             <input type="checkbox" checked={includeMarket()} onChange={(e) => setIncludeMarket(e.currentTarget.checked)} />
-            <span>{tl('Include market data (optional, about {0})')}</span>
+            <span>{list() ? tlf('Include market data (optional, about {0})', kb(list()!.marketBytes)) : tl('Include market data (optional)')}</span>
           </label>
         </Row>
         <Row label={tl('Automatic')} tip={tlf('One snapshot a day while running, and before destructive actions. Keeps the last {0} and one per day for {1} days.', String(list()?.config.keepLast ?? 10), String(list()?.config.keepDays ?? 14))}>

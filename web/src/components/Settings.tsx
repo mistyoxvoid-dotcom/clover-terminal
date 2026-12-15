@@ -1621,7 +1621,7 @@ function BackupsSection() {
             <span>{tl('Include market data (optional, about {0})')}</span>
           </label>
         </Row>
-        <Row label={tl('Automatic')} tip={tl('One snapshot a day while running, and before destructive actions. Keeps the last {0} and one per day for {1} days.', String(list()?.config.keepLast ?? 10), String(list()?.config.keepDays ?? 14))}>
+        <Row label={tl('Automatic')} tip={tlf('One snapshot a day while running, and before destructive actions. Keeps the last {0} and one per day for {1} days.', String(list()?.config.keepLast ?? 10), String(list()?.config.keepDays ?? 14))}>
           <label class="set-check">
             <input type="checkbox" checked={list()?.config.auto ?? true} onChange={(e) => void run(() => api.backup.config(e.currentTarget.checked))} />
             <span>{list()?.config.auto === false ? tl('Off') : tl('On')}</span>
